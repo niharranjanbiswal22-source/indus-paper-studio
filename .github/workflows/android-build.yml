@@ -21,23 +21,22 @@ jobs:
           cache: "npm"
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android 36 SDK Platform
         run: |
+          SDK_MGR="$(command -v sdkmanager || ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n 1)"
+          echo "Using sdkmanager at: $SDK_MGR"
           set +o pipefail
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
           set -o pipefail
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          "$SDK_MGR" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install npm dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm install --legacy-peer-deps
 
       - name: Build mobile web bundle
         env:
