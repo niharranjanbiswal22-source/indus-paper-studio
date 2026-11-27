@@ -1,88 +1,316 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Images, Combine, Scissors, RotateCw, FileText, FolderUp, Smartphone, Search, MoreHorizontal, Settings } from "lucide-react";
-import { Logo } from "@/components/tool-shell";
+import {
+  Images,
+  Combine,
+  Scissors,
+  Camera,
+  FileText,
+  FolderUp,
+  Smartphone,
+  Search,
+  Settings,
+  Minimize2,
+  PenTool,
+  Layers,
+  ImageDown,
+  ScanText,
+  Stamp,
+  Lock,
+  LayoutGrid,
+  Star,
+} from "lucide-react";
+import { Logo, ThemeToggleButton } from "@/components/tool-shell";
 import { FileRow } from "@/components/file-row";
 import { useFiles } from "@/hooks/use-files";
 import { saveFile } from "@/lib/file-store";
 import { fmtSize } from "@/lib/pdf-tools";
+import { getInitials, useSettings } from "@/lib/settings-store";
+import { useAuth } from "@/hooks/use-auth";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Your Private PDF maker and document manager: images to PDF, merge, split, rotate and your files in one place.ocuments. Your Control. — Indus PPrivate PDF maker and document manager: images to PDF, merge, split, rotate and your files in one place.F" }, { name: "description", content: "Private PDF maker and document manager: images to PDF, merge, split, rotate and your files in one place." }, { property: "og:title", content: "Your Private PDF maker and document manager: images to PDF, merge, split, rotate and your files in one place.ocuments. Your Control. — Indus PPrivate PDF maker and document manager: images to PDF, merge, split, rotate and your files in one place.F" }, { property: "og:description", content: "Private PDF maker and document manager: images to PDF, merge, split, rotate and your files in one place." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({
+    meta: [
+      { title: "INDUS PDF — Your Documents. Your Control." },
+      {
+        name: "description",
+        content:
+          "Private all-in-one PDF maker, scanner, editor, compressor, OCR, signer, and document manager.",
+      },
+    ],
+  }),
   component: Index,
 });
 
 const tiles = [
   { to: "/images-to-pdf", icon: Images, name: "Images to PDF", c: "text-k-img" },
-  { to: "/merge", icon: Combine, name: "Merge", c: "text-k-pdf" },
-  { to: "/split", icon: Scissors, name: "Split", c: "text-k-pink" },
-  { to: "/rotate", icon: RotateCw, name: "Rotate", c: "text-k-xls" },
-  { to: "/documents", icon: FileText, name: "Documents", c: "text-k-doc" },
+  { to: "/scanner", icon: Camera, name: "Scan Doc", c: "text-k-doc" },
+  { to: "/merge", icon: Combine, name: "Merge PDF", c: "text-k-pdf" },
+  { to: "/split", icon: Scissors, name: "Split PDF", c: "text-k-pink" },
+  { to: "/compress", icon: Minimize2, name: "Compress", c: "text-k-xls" },
+  { to: "/sign", icon: PenTool, name: "Sign PDF", c: "text-primary" },
+  { to: "/organize", icon: Layers, name: "Organize", c: "text-k-ppt" },
+  { to: "/pdf-to-images", icon: ImageDown, name: "PDF to Img", c: "text-k-img" },
+  { to: "/ocr", icon: ScanText, name: "OCR Text", c: "text-k-doc" },
+  { to: "/watermark", icon: Stamp, name: "Watermark", c: "text-k-pink" },
+  { to: "/protect", icon: Lock, name: "Protect", c: "text-k-pdf" },
+  { to: "/tools", icon: LayoutGrid, name: "All Tools", c: "text-k-file" },
 ] as const;
 
+function getGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 function Index() {
-  const { files } = useFiles();
+  const { files, folders, reload } = useFiles();
+  const { settings } = useSettings();
+  const { user } = useAuth();
   const nav = useNavigate();
   const [q, setQ] = useState("");
   const [est, setEst] = useState<{ used: number; quota: number } | null>(null);
-  useEffect(() => { navigator.storage?.estimate?.().then((e) => setEst({ used: e.usage ?? 0, quota: e.quota ?? 0 })); }, [files]);
+
+  useEffect(() => {
+    navigator.storage
+      ?.estimate?.()
+      .then((e) => setEst({ used: e.usage ?? 0, quota: e.quota ?? 0 }));
+  }, [files]);
+
   const libSize = (files ?? []).reduce((a, f) => a + f.size, 0);
-  const pct = est && est.quota ? Math.max(2, Math.min(100, (est.used / est.quota) * 100)) : 2;
+  const pct = est && est.quota ? Math.max(3, Math.min(100, (est.used / est.quota) * 100)) : 4;
+  const favorites = (files ?? []).filter((f) => f.favorite);
+  const displayName = user?.displayName || settings.userName;
+  const initials = getInitials(displayName);
 
   return (
-    <div className="min-h-screen bg-backdrop sm:py-10">
-      <div className="mx-auto min-h-screen max-w-md bg-card px-5 pb-10 pt-6 sm:min-h-0 sm:rounded-[2.5rem] sm:shadow-glow">
-        <header className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
-          <span className="grid h-11 w-11 place-items-center rounded-full bg-accent font-display font-bold text-primary">NB</span>
-          <div className="justify-self-center"><Logo /></div>
-          <button aria-label="Settings" className="grid h-11 w-11 place-items-center rounded-full hover:bg-muted"><Settings className="h-5 w-5" /></button>
+    <div className="min-h-screen bg-backdrop sm:py-8">
+      <div className="mx-auto min-h-screen max-w-lg bg-card px-5 pb-10 pt-5 sm:min-h-0 sm:rounded-[2.5rem] sm:shadow-glow">
+        <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+          <Link
+            to="/auth"
+            search={{ mode: "login" }}
+            aria-label={user ? `Account: ${displayName}` : "Sign in or Register"}
+            className="grid h-10 w-10 place-items-center overflow-hidden rounded-full bg-accent font-display text-sm font-bold text-primary transition hover:scale-105"
+          >
+            {user?.photoURL ? (
+              <img src={user.photoURL} alt={displayName} className="h-full w-full object-cover" />
+            ) : (
+              initials
+            )}
+          </Link>
+          <div className="justify-self-center">
+            <Logo />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <ThemeToggleButton />
+            <Link
+              to="/settings"
+              aria-label="Settings"
+              className="grid h-10 w-10 place-items-center rounded-full border bg-card text-foreground transition hover:bg-muted"
+            >
+              <Settings className="h-4 w-4" />
+            </Link>
+          </div>
         </header>
 
-        <form onSubmit={(e) => { e.preventDefault(); void nav({ to: "/documents", search: { q } }); }} className="mt-6 flex items-center rounded-full border px-5 py-3.5">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files here..." className="min-w-0 flex-1 bg-transparent outline-hidden placeholder:text-muted-foreground" />
-          <button aria-label="Search"><Search className="h-5 w-5" /></button>
+        <div className="mt-5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-medium text-muted-foreground">
+              {getGreeting()}, {displayName.split(" ")[0] || "Creator"}
+            </p>
+            <p className="font-display text-base font-bold text-foreground">
+              Your Documents. Your Control.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!user && (
+              <Link
+                to="/auth"
+                search={{ mode: "login" }}
+                className="rounded-full border px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-accent"
+              >
+                Sign in
+              </Link>
+            )}
+            <Link
+              to="/documents"
+              search={{ q: "" }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-foreground transition hover:opacity-90"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Files ({files?.length ?? 0})
+            </Link>
+          </div>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void nav({ to: "/documents", search: { q } });
+          }}
+          className="mt-4 flex items-center rounded-full border bg-background px-4 py-3 shadow-soft"
+        >
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search PDFs, images, folders..."
+            className="min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
+          />
+          <button
+            type="submit"
+            aria-label="Search"
+            className="text-muted-foreground hover:text-primary"
+          >
+            <Search className="h-4 w-4" />
+          </button>
         </form>
 
-        <section className="mt-6 rounded-3xl bg-linear-to-b from-primary/70 to-secondary p-6 text-primary-foreground shadow-glow">
-          <div className="flex items-center gap-4">
-            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary-foreground/20"><Smartphone className="h-6 w-6" /></span>
-            <span className="flex-1 text-xl font-medium">On-device Library</span>
-            <span className="text-sm font-semibold">{files?.length ?? 0} files</span>
+        <section className="mt-5 rounded-3xl bg-brand p-5 text-primary-foreground shadow-glow">
+          <div className="flex items-center gap-3.5">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/20 backdrop-blur-xs">
+              <Smartphone className="h-6 w-6" />
+            </span>
+            <div className="flex-1">
+              <p className="text-lg font-bold leading-tight">On-device Library</p>
+              <p className="text-xs text-white/80">100% private · offline ready</p>
+            </div>
+            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">
+              {files?.length ?? 0} files
+            </span>
           </div>
-          <div className="mt-5 h-1.5 rounded-full bg-primary-foreground/30"><div className="h-full rounded-full bg-k-ppt" style={{ width: `${pct}%` }} /></div>
-          <div className="mt-3 flex justify-between text-sm font-medium">
+          <div className="mt-4 h-1.5 rounded-full bg-white/25">
+            <div
+              className="h-full rounded-full bg-amber-300 transition-all"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <div className="mt-2.5 flex justify-between text-xs font-medium text-white/90">
             <span>{fmtSize(libSize)} in library</span>
-            <span>{est ? `${fmtSize(Math.max(0, est.quota - est.used))} free` : "…"}</span>
+            <span>
+              {est ? `${fmtSize(Math.max(0, est.quota - est.used))} free` : "Local IndexedDB"}
+            </span>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <Link
+              to="/images-to-pdf"
+              className="flex items-center justify-center gap-1.5 rounded-2xl bg-white/20 px-3 py-2 text-xs font-semibold backdrop-blur-xs transition hover:bg-white/30"
+            >
+              <Images className="h-3.5 w-3.5" /> Create PDF
+            </Link>
+            <Link
+              to="/scanner"
+              className="flex items-center justify-center gap-1.5 rounded-2xl bg-white/20 px-3 py-2 text-xs font-semibold backdrop-blur-xs transition hover:bg-white/30"
+            >
+              <Camera className="h-3.5 w-3.5" /> Scan Doc
+            </Link>
+            <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-white/20 px-3 py-2 text-xs font-semibold backdrop-blur-xs transition hover:bg-white/30">
+              <FolderUp className="h-3.5 w-3.5" /> Import
+              <input
+                type="file"
+                multiple
+                className="sr-only"
+                onChange={async (e) => {
+                  const picked = Array.from(e.target.files ?? []);
+                  for (const f of picked) await saveFile(f, f.name, "imported");
+                  e.target.value = "";
+                  if (picked.length > 0) {
+                    toast.success(`Imported ${picked.length} file${picked.length > 1 ? "s" : ""}`);
+                  }
+                }}
+              />
+            </label>
           </div>
         </section>
 
-        <section className="mt-7 grid grid-cols-4 gap-x-2 gap-y-5">
-          {tiles.map((t) => (
-            <Link key={t.to} to={t.to} className="flex flex-col items-center gap-2 text-center">
-              <span className="grid h-[4.5rem] w-[4.5rem] place-items-center rounded-2xl bg-card shadow-soft transition active:scale-95"><span className={`grid h-14 w-14 place-items-center rounded-2xl tile ${t.c}`}><t.icon className="h-6 w-6 text-primary-foreground" /></span></span>
-              <span className="text-xs font-medium">{t.name}</span>
+        <section className="mt-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold">PDF Tools</h2>
+            <Link to="/tools" className="text-xs font-semibold text-primary hover:underline">
+              Explore all 14+ tools
             </Link>
-          ))}
-          <label className="flex cursor-pointer flex-col items-center gap-2 text-center">
-            <span className="grid h-[4.5rem] w-[4.5rem] place-items-center rounded-2xl bg-card shadow-soft"><span className="grid h-14 w-14 place-items-center rounded-2xl tile text-k-ppt"><FolderUp className="h-6 w-6 text-primary-foreground" /></span></span>
-            <span className="text-xs font-medium">Import</span>
-            <input type="file" multiple className="sr-only" onChange={async (e) => { for (const f of Array.from(e.target.files ?? [])) await saveFile(f, f.name, "imported"); e.target.value = ""; }} />
-          </label>
-          <a href="#soon" className="flex flex-col items-center gap-2 text-center">
-            <span className="grid h-[4.5rem] w-[4.5rem] place-items-center rounded-2xl bg-card shadow-soft"><MoreHorizontal className="h-7 w-7 text-muted-foreground" /></span>
-            <span className="text-xs font-medium">More</span>
-          </a>
+          </div>
+          <div className="grid grid-cols-4 gap-x-2 gap-y-4">
+            {tiles.map((t) => (
+              <Link
+                key={t.to}
+                to={t.to}
+                className="flex flex-col items-center gap-1.5 text-center group"
+              >
+                <span className="grid h-16 w-16 place-items-center rounded-2xl border bg-card shadow-soft transition group-hover:-translate-y-0.5 group-active:scale-95">
+                  <span className={`grid h-12 w-12 place-items-center rounded-xl tile ${t.c}`}>
+                    <t.icon className="h-5 w-5 text-primary-foreground" />
+                  </span>
+                </span>
+                <span className="text-[11px] font-medium leading-tight text-foreground">
+                  {t.name}
+                </span>
+              </Link>
+            ))}
+          </div>
         </section>
 
-        <div className="mt-9 flex items-center justify-between"><h2 className="text-xl font-medium">Recent Files</h2><Link to="/documents" search={{ q: "" }} className="text-sm text-primary">See all</Link></div>
-        {files && files.length === 0 && <p className="mt-4 rounded-2xl bg-muted p-5 text-center text-sm text-muted-foreground">No files yet. Create a PDF or tap Import.</p>}
-        <ul className="mt-2">{(files ?? []).slice(0, 4).map((f) => <FileRow key={f.id} f={f} />)}</ul>
+        {favorites.length > 0 && (
+          <section className="mt-7">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 font-display text-base font-bold">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> Favourites
+              </h2>
+              <Link to="/documents" search={{ q: "" }} className="text-xs font-medium text-primary">
+                Manage
+              </Link>
+            </div>
+            <ul className="divide-y rounded-2xl border bg-background/60 px-2">
+              {favorites.slice(0, 3).map((f) => (
+                <FileRow key={f.id} f={f} folders={folders} onChanged={reload} compact />
+              ))}
+            </ul>
+          </section>
+        )}
 
-        <section id="soon" className="mt-9">
-          <h2 className="text-xl font-medium">Coming soon</h2>
-          <p className="mt-2 text-sm text-muted-foreground">Compress · Protect · Sign · OCR · PDF to Word · Watermark · Page Numbers · Text to PDF</p>
+        <section className="mt-7">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold">Recent Files</h2>
+            <Link
+              to="/documents"
+              search={{ q: "" }}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              See all
+            </Link>
+          </div>
+          {files && files.length === 0 && (
+            <div className="mt-3 rounded-2xl border bg-muted/50 p-5 text-center">
+              <p className="text-sm font-medium text-foreground">Your library is empty</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Create a PDF from images, scan a document, or tap Import above.
+              </p>
+            </div>
+          )}
+          <ul className="mt-2 divide-y">
+            {(files ?? []).slice(0, 5).map((f) => (
+              <FileRow key={f.id} f={f} folders={folders} onChanged={reload} compact />
+            ))}
+          </ul>
         </section>
-        <footer className="mt-10 text-center text-xs text-muted-foreground">Developed by Nihar Ranjan Biswal</footer>
+
+        <footer className="mt-8 border-t pt-5 text-center text-xs text-muted-foreground">
+          <p className="font-semibold text-foreground">
+            INDUS PDF · Create. Convert. Edit. Protect. Share.
+          </p>
+          <p className="mt-0.5">Developed by Nihar Ranjan Biswal</p>
+          <p className="mt-1.5 flex justify-center gap-3">
+            <Link to="/privacy" className="hover:text-foreground hover:underline">
+              Privacy Policy
+            </Link>
+            <span>·</span>
+            <Link to="/terms" className="hover:text-foreground hover:underline">
+              Terms
+            </Link>
+          </p>
+        </footer>
       </div>
     </div>
   );

@@ -1,0 +1,8 @@
+{
+  "appId": "com.niharinduspdf.app",
+  "appName": "INDUS PDF",
+  "webDir": "dist-mobile",
+  "server": {
+    "androidScheme": "https"
+  }
+}

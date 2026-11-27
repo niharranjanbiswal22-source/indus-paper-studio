@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "scope": "/",
+  "name": "INDUS PDF — All-in-One PDF Studio",
+  "short_name": "Indus PDF",
+  "description": "Your Documents. Your Control. Create, convert, edit, scan, sign, compress, and manage PDFs privately on your device.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F8FC",
+  "theme_color": "#4263EB",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

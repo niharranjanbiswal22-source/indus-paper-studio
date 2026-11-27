@@ -1,40 +1,214 @@
 // Local-only document library in IndexedDB: files never leave the device.
-export type StoredFile = { id: string; name: string; type: string; size: number; created: number; source: "created" | "imported"; blob: Blob };
-const DB = "indus-pdf", STORE = "files";
+export type FileSource = "created" | "imported" | "scanned";
+
+export type StoredFile = {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  created: number;
+  source: FileSource;
+  blob: Blob;
+  favorite?: boolean;
+  folder?: string;
+};
+
+export type StoredFolder = {
+  name: string;
+  created: number;
+};
+
+const DB = "indus-pdf";
+const DB_VERSION = 2;
+const STORE = "files";
+const FOLDERS_STORE = "folders";
+
+function emitFilesChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("indus-files"));
+  }
+}
 
 function open(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    const r = indexedDB.open(DB, DB_VERSION);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(FOLDERS_STORE)) {
+        db.createObjectStore(FOLDERS_STORE, { keyPath: "name" });
+      }
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
   });
 }
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+
+async function tx<T>(
+  storeName: string,
+  mode: IDBTransactionMode,
+  fn: (s: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
   const db = await open();
-  return new Promise((res, rej) => { const q = fn(db.transaction(STORE, mode).objectStore(STORE)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  return new Promise((res, rej) => {
+    const q = fn(db.transaction(storeName, mode).objectStore(storeName));
+    q.onsuccess = () => res(q.result);
+    q.onerror = () => rej(q.error);
+  });
 }
-export const listFiles = async () => (await tx<StoredFile[]>("readonly", (s) => s.getAll())).sort((a, b) => b.created - a.created);
-export const deleteFile = (id: string) => tx("readwrite", (s) => s.delete(id));
-export async function saveFile(blob: Blob, name: string, source: StoredFile["source"]) {
-  const f: StoredFile = { id: crypto.randomUUID(), name, type: blob.type, size: blob.size, created: Date.now(), source, blob };
-  await tx("readwrite", (s) => s.put(f));
-  window.dispatchEvent(new Event("indus-files"));
+
+export const listFiles = async (): Promise<StoredFile[]> => {
+  const items = await tx<StoredFile[]>(STORE, "readonly", (s) => s.getAll());
+  return items.sort((a, b) => b.created - a.created);
+};
+
+export const getFile = async (id: string): Promise<StoredFile | undefined> =>
+  tx<StoredFile | undefined>(STORE, "readonly", (s) => s.get(id));
+
+export const deleteFile = async (id: string): Promise<void> => {
+  await tx(STORE, "readwrite", (s) => s.delete(id));
+  emitFilesChanged();
+};
+
+export async function clearAllFiles(): Promise<void> {
+  await tx(STORE, "readwrite", (s) => s.clear());
+  emitFilesChanged();
+}
+
+function cleanName(raw: string, fallback = "indus-file"): string {
+  const noCtrl = Array.from(raw)
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
+    .join("");
+  return (
+    noCtrl
+      .replace(/\.{2,}/g, "")
+      .replace(/[/\\]+/g, "-")
+      .replace(/[<>:"|?*]/g, "-")
+      .trim()
+      .replace(/^[.-]+/, "")
+      .slice(0, 180) || fallback
+  );
+}
+
+export async function saveFile(
+  blob: Blob,
+  name: string,
+  source: FileSource,
+  opts?: { favorite?: boolean; folder?: string },
+): Promise<StoredFile> {
+  const safeName = cleanName(name);
+  const f: StoredFile = {
+    id: crypto.randomUUID(),
+    name: safeName,
+    type: blob.type || (safeName.toLowerCase().endsWith(".pdf") ? "application/pdf" : ""),
+    size: blob.size,
+    created: Date.now(),
+    source,
+    blob,
+    ...(opts?.favorite !== undefined ? { favorite: opts.favorite } : {}),
+    ...(opts?.folder !== undefined ? { folder: cleanName(opts.folder, "Folder") } : {}),
+  };
+  await tx(STORE, "readwrite", (s) => s.put(f));
+  emitFilesChanged();
   return f;
 }
 
-export type Kind = "PDF" | "IMG" | "DOC" | "XLS" | "PPT" | "FILE";
+export async function updateFile(
+  id: string,
+  patch: Partial<Omit<StoredFile, "id">>,
+): Promise<StoredFile | undefined> {
+  const existing = await getFile(id);
+  if (!existing) return undefined;
+  const updated: StoredFile = { ...existing, ...patch };
+  await tx(STORE, "readwrite", (s) => s.put(updated));
+  emitFilesChanged();
+  return updated;
+}
+
+export async function renameFile(id: string, name: string): Promise<StoredFile | undefined> {
+  const trimmed = cleanName(name, "");
+  if (!trimmed) return undefined;
+  return updateFile(id, { name: trimmed });
+}
+
+export async function toggleFavorite(id: string): Promise<StoredFile | undefined> {
+  const existing = await getFile(id);
+  if (!existing) return undefined;
+  return updateFile(id, { favorite: !existing.favorite });
+}
+
+export async function moveFileToFolder(
+  id: string,
+  folder: string | undefined,
+): Promise<StoredFile | undefined> {
+  const existing = await getFile(id);
+  if (!existing) return undefined;
+  const updated: StoredFile = { ...existing };
+  if (folder) updated.folder = folder;
+  else delete updated.folder;
+  await tx(STORE, "readwrite", (s) => s.put(updated));
+  emitFilesChanged();
+  return updated;
+}
+
+export async function listFolders(): Promise<StoredFolder[]> {
+  const items = await tx<StoredFolder[]>(FOLDERS_STORE, "readonly", (s) => s.getAll());
+  return items.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function createFolder(name: string): Promise<StoredFolder> {
+  const clean = name.trim();
+  if (!clean) throw new Error("Folder name cannot be empty");
+  const folder: StoredFolder = { name: clean, created: Date.now() };
+  await tx(FOLDERS_STORE, "readwrite", (s) => s.put(folder));
+  emitFilesChanged();
+  return folder;
+}
+
+export async function deleteFolder(name: string): Promise<void> {
+  const files = await listFiles();
+  for (const f of files) {
+    if (f.folder === name) {
+      await moveFileToFolder(f.id, undefined);
+    }
+  }
+  await tx(FOLDERS_STORE, "readwrite", (s) => s.delete(name));
+  emitFilesChanged();
+}
+
+export function storedFileToFile(sf: StoredFile): File {
+  return new File([sf.blob], sf.name, {
+    type:
+      sf.type ||
+      (sf.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream"),
+    lastModified: sf.created,
+  });
+}
+
+export type Kind = "PDF" | "IMG" | "DOC" | "XLS" | "PPT" | "ZIP" | "FILE";
+
 export function kindOf(name: string, type = ""): Kind {
   const e = name.split(".").pop()?.toLowerCase() ?? "";
   if (e === "pdf" || type === "application/pdf") return "PDF";
-  if (type.startsWith("image/") || ["jpg", "jpeg", "png", "webp", "heic"].includes(e)) return "IMG";
-  if (["doc", "docx", "txt"].includes(e)) return "DOC";
+  if (type.startsWith("image/") || ["jpg", "jpeg", "png", "webp", "heic", "gif"].includes(e))
+    return "IMG";
+  if (["doc", "docx", "txt", "md", "rtf"].includes(e)) return "DOC";
   if (["xls", "xlsx", "csv"].includes(e)) return "XLS";
   if (["ppt", "pptx"].includes(e)) return "PPT";
+  if (e === "zip" || type === "application/zip") return "ZIP";
   return "FILE";
 }
-export function timeAgo(t: number) {
+
+export function timeAgo(t: number): string {
   const m = Math.round((Date.now() - t) / 60000);
-  if (m < 1) return "just now"; if (m < 60) return `${m}m ago`;
-  const h = Math.round(m / 60); if (h < 24) return `${h}hr ago`;
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}hr ago`;
   return h < 48 ? "Yesterday" : new Date(t).toLocaleDateString();
 }

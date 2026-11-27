@@ -10,15 +10,40 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as CompressRouteImport } from './routes/compress'
 import { Route as DocumentsRouteImport } from './routes/documents'
 import { Route as ImagesToPdfRouteImport } from './routes/images-to-pdf'
 import { Route as MergeRouteImport } from './routes/merge'
+import { Route as OcrRouteImport } from './routes/ocr'
+import { Route as OrganizeRouteImport } from './routes/organize'
+import { Route as PdfToImagesRouteImport } from './routes/pdf-to-images'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ProtectRouteImport } from './routes/protect'
 import { Route as RotateRouteImport } from './routes/rotate'
+import { Route as ScannerRouteImport } from './routes/scanner'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SignRouteImport } from './routes/sign'
 import { Route as SplitRouteImport } from './routes/split'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as TextToPdfRouteImport } from './routes/text-to-pdf'
+import { Route as ToolsRouteImport } from './routes/tools'
+import { Route as ViewRouteImport } from './routes/view'
+import { Route as WatermarkRouteImport } from './routes/watermark'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompressRoute = CompressRouteImport.update({
+  id: '/compress',
+  path: '/compress',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocumentsRoute = DocumentsRouteImport.update({
@@ -36,9 +61,49 @@ const MergeRoute = MergeRouteImport.update({
   path: '/merge',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OcrRoute = OcrRouteImport.update({
+  id: '/ocr',
+  path: '/ocr',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrganizeRoute = OrganizeRouteImport.update({
+  id: '/organize',
+  path: '/organize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PdfToImagesRoute = PdfToImagesRouteImport.update({
+  id: '/pdf-to-images',
+  path: '/pdf-to-images',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProtectRoute = ProtectRouteImport.update({
+  id: '/protect',
+  path: '/protect',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RotateRoute = RotateRouteImport.update({
   id: '/rotate',
   path: '/rotate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScannerRoute = ScannerRouteImport.update({
+  id: '/scanner',
+  path: '/scanner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignRoute = SignRouteImport.update({
+  id: '/sign',
+  path: '/sign',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SplitRoute = SplitRouteImport.update({
@@ -46,55 +111,196 @@ const SplitRoute = SplitRouteImport.update({
   path: '/split',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TextToPdfRoute = TextToPdfRouteImport.update({
+  id: '/text-to-pdf',
+  path: '/text-to-pdf',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ToolsRoute = ToolsRouteImport.update({
+  id: '/tools',
+  path: '/tools',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ViewRoute = ViewRouteImport.update({
+  id: '/view',
+  path: '/view',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WatermarkRoute = WatermarkRouteImport.update({
+  id: '/watermark',
+  path: '/watermark',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
+  '/compress': typeof CompressRoute
   '/documents': typeof DocumentsRoute
   '/images-to-pdf': typeof ImagesToPdfRoute
   '/merge': typeof MergeRoute
+  '/ocr': typeof OcrRoute
+  '/organize': typeof OrganizeRoute
+  '/pdf-to-images': typeof PdfToImagesRoute
+  '/privacy': typeof PrivacyRoute
+  '/protect': typeof ProtectRoute
   '/rotate': typeof RotateRoute
+  '/scanner': typeof ScannerRoute
+  '/settings': typeof SettingsRoute
+  '/sign': typeof SignRoute
   '/split': typeof SplitRoute
+  '/terms': typeof TermsRoute
+  '/text-to-pdf': typeof TextToPdfRoute
+  '/tools': typeof ToolsRoute
+  '/view': typeof ViewRoute
+  '/watermark': typeof WatermarkRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
+  '/compress': typeof CompressRoute
   '/documents': typeof DocumentsRoute
   '/images-to-pdf': typeof ImagesToPdfRoute
   '/merge': typeof MergeRoute
+  '/ocr': typeof OcrRoute
+  '/organize': typeof OrganizeRoute
+  '/pdf-to-images': typeof PdfToImagesRoute
+  '/privacy': typeof PrivacyRoute
+  '/protect': typeof ProtectRoute
   '/rotate': typeof RotateRoute
+  '/scanner': typeof ScannerRoute
+  '/settings': typeof SettingsRoute
+  '/sign': typeof SignRoute
   '/split': typeof SplitRoute
+  '/terms': typeof TermsRoute
+  '/text-to-pdf': typeof TextToPdfRoute
+  '/tools': typeof ToolsRoute
+  '/view': typeof ViewRoute
+  '/watermark': typeof WatermarkRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
+  '/compress': typeof CompressRoute
   '/documents': typeof DocumentsRoute
   '/images-to-pdf': typeof ImagesToPdfRoute
   '/merge': typeof MergeRoute
+  '/ocr': typeof OcrRoute
+  '/organize': typeof OrganizeRoute
+  '/pdf-to-images': typeof PdfToImagesRoute
+  '/privacy': typeof PrivacyRoute
+  '/protect': typeof ProtectRoute
   '/rotate': typeof RotateRoute
+  '/scanner': typeof ScannerRoute
+  '/settings': typeof SettingsRoute
+  '/sign': typeof SignRoute
   '/split': typeof SplitRoute
+  '/terms': typeof TermsRoute
+  '/text-to-pdf': typeof TextToPdfRoute
+  '/tools': typeof ToolsRoute
+  '/view': typeof ViewRoute
+  '/watermark': typeof WatermarkRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/documents' | '/images-to-pdf' | '/merge' | '/rotate' | '/split'
-  fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/documents' | '/images-to-pdf' | '/merge' | '/rotate' | '/split'
-  id:
-    | '__root__'
     | '/'
+    | '/auth'
+    | '/compress'
     | '/documents'
     | '/images-to-pdf'
     | '/merge'
+    | '/ocr'
+    | '/organize'
+    | '/pdf-to-images'
+    | '/privacy'
+    | '/protect'
     | '/rotate'
+    | '/scanner'
+    | '/settings'
+    | '/sign'
     | '/split'
+    | '/terms'
+    | '/text-to-pdf'
+    | '/tools'
+    | '/view'
+    | '/watermark'
+  fileRoutesByTo: FileRoutesByTo
+  to:
+    | '/'
+    | '/auth'
+    | '/compress'
+    | '/documents'
+    | '/images-to-pdf'
+    | '/merge'
+    | '/ocr'
+    | '/organize'
+    | '/pdf-to-images'
+    | '/privacy'
+    | '/protect'
+    | '/rotate'
+    | '/scanner'
+    | '/settings'
+    | '/sign'
+    | '/split'
+    | '/terms'
+    | '/text-to-pdf'
+    | '/tools'
+    | '/view'
+    | '/watermark'
+  id:
+    | '__root__'
+    | '/'
+    | '/auth'
+    | '/compress'
+    | '/documents'
+    | '/images-to-pdf'
+    | '/merge'
+    | '/ocr'
+    | '/organize'
+    | '/pdf-to-images'
+    | '/privacy'
+    | '/protect'
+    | '/rotate'
+    | '/scanner'
+    | '/settings'
+    | '/sign'
+    | '/split'
+    | '/terms'
+    | '/text-to-pdf'
+    | '/tools'
+    | '/view'
+    | '/watermark'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthRoute: typeof AuthRoute
+  CompressRoute: typeof CompressRoute
   DocumentsRoute: typeof DocumentsRoute
   ImagesToPdfRoute: typeof ImagesToPdfRoute
   MergeRoute: typeof MergeRoute
+  OcrRoute: typeof OcrRoute
+  OrganizeRoute: typeof OrganizeRoute
+  PdfToImagesRoute: typeof PdfToImagesRoute
+  PrivacyRoute: typeof PrivacyRoute
+  ProtectRoute: typeof ProtectRoute
   RotateRoute: typeof RotateRoute
+  ScannerRoute: typeof ScannerRoute
+  SettingsRoute: typeof SettingsRoute
+  SignRoute: typeof SignRoute
   SplitRoute: typeof SplitRoute
+  TermsRoute: typeof TermsRoute
+  TextToPdfRoute: typeof TextToPdfRoute
+  ToolsRoute: typeof ToolsRoute
+  ViewRoute: typeof ViewRoute
+  WatermarkRoute: typeof WatermarkRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -104,6 +310,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compress': {
+      id: '/compress'
+      path: '/compress'
+      fullPath: '/compress'
+      preLoaderRoute: typeof CompressRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/documents': {
@@ -127,11 +347,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MergeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ocr': {
+      id: '/ocr'
+      path: '/ocr'
+      fullPath: '/ocr'
+      preLoaderRoute: typeof OcrRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/organize': {
+      id: '/organize'
+      path: '/organize'
+      fullPath: '/organize'
+      preLoaderRoute: typeof OrganizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pdf-to-images': {
+      id: '/pdf-to-images'
+      path: '/pdf-to-images'
+      fullPath: '/pdf-to-images'
+      preLoaderRoute: typeof PdfToImagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/protect': {
+      id: '/protect'
+      path: '/protect'
+      fullPath: '/protect'
+      preLoaderRoute: typeof ProtectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rotate': {
       id: '/rotate'
       path: '/rotate'
       fullPath: '/rotate'
       preLoaderRoute: typeof RotateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/scanner': {
+      id: '/scanner'
+      path: '/scanner'
+      fullPath: '/scanner'
+      preLoaderRoute: typeof ScannerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign': {
+      id: '/sign'
+      path: '/sign'
+      fullPath: '/sign'
+      preLoaderRoute: typeof SignRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/split': {
@@ -141,16 +417,66 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SplitRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/text-to-pdf': {
+      id: '/text-to-pdf'
+      path: '/text-to-pdf'
+      fullPath: '/text-to-pdf'
+      preLoaderRoute: typeof TextToPdfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tools': {
+      id: '/tools'
+      path: '/tools'
+      fullPath: '/tools'
+      preLoaderRoute: typeof ToolsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/view': {
+      id: '/view'
+      path: '/view'
+      fullPath: '/view'
+      preLoaderRoute: typeof ViewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/watermark': {
+      id: '/watermark'
+      path: '/watermark'
+      fullPath: '/watermark'
+      preLoaderRoute: typeof WatermarkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthRoute: AuthRoute,
+  CompressRoute: CompressRoute,
   DocumentsRoute: DocumentsRoute,
   ImagesToPdfRoute: ImagesToPdfRoute,
   MergeRoute: MergeRoute,
+  OcrRoute: OcrRoute,
+  OrganizeRoute: OrganizeRoute,
+  PdfToImagesRoute: PdfToImagesRoute,
+  PrivacyRoute: PrivacyRoute,
+  ProtectRoute: ProtectRoute,
   RotateRoute: RotateRoute,
+  ScannerRoute: ScannerRoute,
+  SettingsRoute: SettingsRoute,
+  SignRoute: SignRoute,
   SplitRoute: SplitRoute,
+  TermsRoute: TermsRoute,
+  TextToPdfRoute: TextToPdfRoute,
+  ToolsRoute: ToolsRoute,
+  ViewRoute: ViewRoute,
+  WatermarkRoute: WatermarkRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

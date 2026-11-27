@@ -1,56 +1,359 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Search, ChevronDown } from "lucide-react";
-import { FileRow } from "@/components/file-row";
+import {
+  ArrowLeft,
+  Search,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  FolderPlus,
+  Folder,
+  FolderUp,
+  Star,
+  Download,
+  Trash2,
+} from "lucide-react";
+import { FileRow, KindBadge } from "@/components/file-row";
 import { useFiles } from "@/hooks/use-files";
-import { deleteFile, kindOf, type Kind } from "@/lib/file-store";
+import {
+  createFolder,
+  deleteFile,
+  deleteFolder,
+  kindOf,
+  saveFile,
+  toggleFavorite,
+  type Kind,
+} from "@/lib/file-store";
+import { fmtSize } from "@/lib/pdf-tools";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/documents")({
-  validateSearch: (s: Record<string, unknown>) => ({ q: typeof s["q"] === "string" ? s["q"] : "" }),
-  head: () => ({ meta: [{ title: "All PDFs and files saved in your on-device Indus PDF library.ocuments — Indus PAll PDFs and files saved in your on-device Indus PDF library.F" }, { name: "description", content: "All PDFs and files saved in your on-device Indus PDF library." }, { property: "og:title", content: "All PDFs and files saved in your on-device Indus PDF library.ocuments — Indus PAll PDFs and files saved in your on-device Indus PDF library.F" }, { property: "og:description", content: "All PDFs and files saved in your on-device Indus PDF library." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
-  component: Page,
+  validateSearch: (s: Record<string, unknown>) => ({
+    q: typeof s["q"] === "string" ? s["q"] : "",
+  }),
+  head: () => ({
+    meta: [
+      { title: "My Documents — INDUS PDF" },
+      {
+        name: "description",
+        content:
+          "Manage all PDFs, scans, images, favourites, and folders saved locally in INDUS PDF.",
+      },
+    ],
+  }),
+  component: DocumentsPage,
 });
 
-const filters = ["All", "PDF", "IMG", "DOC", "XLS", "PPT"] as const;
+const filters = [
+  "All",
+  "Favourites",
+  "PDF",
+  "IMG",
+  "Created",
+  "Scanned",
+  "Imported",
+  "DOC",
+] as const;
 const sorts = { date: "Newest", name: "Name", size: "Size" } as const;
 
-function Page() {
+function DocumentsPage() {
   const { q } = Route.useSearch();
   const nav = Route.useNavigate();
-  const { files, reload } = useFiles();
+  const appNav = useNavigate();
+  const { files, folders, reload } = useFiles();
   const [filter, setFilter] = useState<(typeof filters)[number]>("All");
+  const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const [sort, setSort] = useState<keyof typeof sorts>("date");
   const [searching, setSearching] = useState(q !== "");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+
   const list = useMemo(() => {
-    const l = (files ?? []).filter((f) => (filter === "All" || kindOf(f.name, f.type) === (filter as Kind)) && f.name.toLowerCase().includes(q.toLowerCase()));
-    return [...l].sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "size" ? b.size - a.size : b.created - a.created));
-  }, [files, filter, sort, q]);
+    const l = (files ?? []).filter((f) => {
+      if (activeFolder && f.folder !== activeFolder) return false;
+      if (filter === "Favourites" && !f.favorite) return false;
+      if (filter === "Created" && f.source !== "created") return false;
+      if (filter === "Scanned" && f.source !== "scanned") return false;
+      if (filter === "Imported" && f.source !== "imported") return false;
+      if (filter === "PDF" || filter === "IMG" || filter === "DOC") {
+        if (kindOf(f.name, f.type) !== (filter as Kind)) return false;
+      }
+      return f.name.toLowerCase().includes(q.toLowerCase());
+    });
+    return [...l].sort((a, b) =>
+      sort === "name"
+        ? a.name.localeCompare(b.name)
+        : sort === "size"
+          ? b.size - a.size
+          : b.created - a.created,
+    );
+  }, [files, filter, activeFolder, sort, q]);
+
+  const addFolder = async () => {
+    const name = window.prompt("New folder name:");
+    if (!name?.trim()) return;
+    await createFolder(name.trim());
+    reload();
+    toast.success(`Folder "${name.trim()}" created`);
+  };
 
   return (
-    <div className="min-h-screen bg-backdrop sm:py-10">
-      <div className="mx-auto min-h-screen max-w-md bg-card px-5 pb-10 pt-6 sm:min-h-0 sm:rounded-[2.5rem] sm:shadow-glow">
-        <header className="grid grid-cols-[2.5rem_1fr_2.5rem] items-center">
-          <Link to="/" aria-label="Back" className="grid h-10 w-10 place-items-center"><ArrowLeft className="h-6 w-6" /></Link>
-          {searching
-            ? <input autoFocus value={q} onChange={(e) => void nav({ search: { q: e.target.value }, replace: true })} placeholder="Search files..." className="rounded-full border px-4 py-2 outline-hidden" />
-            : <h1 className="text-center text-xl font-medium">Documents</h1>}
-          <button aria-label="Search" onClick={() => setSearching((s) => !s)} className="grid h-10 w-10 place-items-center"><Search className="h-6 w-6" /></button>
+    <div className="min-h-screen bg-backdrop sm:py-8">
+      <div className="mx-auto min-h-screen max-w-lg bg-card px-5 pb-10 pt-6 sm:min-h-0 sm:rounded-[2.5rem] sm:shadow-glow">
+        <header className="grid grid-cols-[2.5rem_1fr_auto] items-center gap-2">
+          <Link
+            to="/"
+            aria-label="Back"
+            className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+          {searching ? (
+            <input
+              autoFocus
+              value={q}
+              onChange={(e) => void nav({ search: { q: e.target.value }, replace: true })}
+              placeholder="Search files..."
+              className="rounded-full border bg-background px-4 py-2 text-sm outline-hidden"
+            />
+          ) : (
+            <h1 className="text-center font-display text-xl font-bold">Documents</h1>
+          )}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Search"
+              onClick={() => setSearching((s) => !s)}
+              className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted"
+            >
+              <Search className="h-5 w-5" />
+            </button>
+            <label
+              title="Import files"
+              className="grid h-10 w-10 cursor-pointer place-items-center rounded-full hover:bg-muted"
+            >
+              <FolderUp className="h-5 w-5 text-primary" />
+              <input
+                type="file"
+                multiple
+                className="sr-only"
+                onChange={async (e) => {
+                  const picked = Array.from(e.target.files ?? []);
+                  for (const f of picked) await saveFile(f, f.name, "imported");
+                  e.target.value = "";
+                  if (picked.length > 0) toast.success(`Imported ${picked.length} file(s)`);
+                }}
+              />
+            </label>
+          </div>
         </header>
-        <div className="mt-6 flex gap-2 overflow-x-auto pb-1">
+
+        <div className="mt-5 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
           {filters.map((f) => (
-            <button key={f} onClick={() => setFilter(f)} className={`shrink-0 rounded-xl border px-5 py-2.5 text-sm transition ${filter === f ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}>{f === "IMG" ? "Images" : f}</button>
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`shrink-0 rounded-xl border px-4 py-2 text-xs font-semibold transition ${
+                filter === f
+                  ? "border-primary bg-primary text-primary-foreground shadow-soft"
+                  : "bg-background text-foreground hover:bg-muted"
+              }`}
+            >
+              {f === "IMG" ? "Images" : f}
+            </button>
           ))}
         </div>
-        <div className="mt-5 flex items-center justify-between">
-          <span className="text-sm text-muted-foreground">{list.length} Files</span>
-          <label className="relative flex items-center gap-1 text-sm">Sort By
-            <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof sorts)} className="appearance-none bg-transparent pr-5 font-medium outline-hidden">
-              {Object.entries(sorts).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select><ChevronDown className="pointer-events-none absolute right-0 h-4 w-4" />
-          </label>
+
+        <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <button
+            type="button"
+            onClick={addFolder}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-dashed px-3 py-1.5 text-xs font-medium text-primary hover:bg-accent/50"
+          >
+            <FolderPlus className="h-3.5 w-3.5" /> New Folder
+          </button>
+          {activeFolder && (
+            <button
+              type="button"
+              onClick={() => setActiveFolder(null)}
+              className="shrink-0 rounded-xl bg-muted px-3 py-1.5 text-xs font-medium"
+            >
+              All Folders ×
+            </button>
+          )}
+          {folders.map((fld) => (
+            <div key={fld.name} className="inline-flex shrink-0 items-center">
+              <button
+                type="button"
+                onClick={() => setActiveFolder((prev) => (prev === fld.name ? null : fld.name))}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                  activeFolder === fld.name
+                    ? "border-primary bg-accent text-accent-foreground"
+                    : "bg-background"
+                }`}
+              >
+                <Folder className="h-3.5 w-3.5 text-primary" />
+                {fld.name}
+              </button>
+              {activeFolder === fld.name && (
+                <button
+                  type="button"
+                  title="Delete folder"
+                  onClick={async () => {
+                    if (
+                      confirm(
+                        `Delete folder "${fld.name}"? Files inside will remain in your library.`,
+                      )
+                    ) {
+                      await deleteFolder(fld.name);
+                      setActiveFolder(null);
+                      reload();
+                    }
+                  }}
+                  className="ml-1 rounded-lg p-1 text-destructive hover:bg-muted"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
         </div>
-        {files && list.length === 0 && <p className="mt-6 rounded-2xl bg-muted p-5 text-center text-sm text-muted-foreground">No files found.</p>}
-        <ul className="mt-3">{list.map((f) => <FileRow key={f.id} f={f} onDelete={async () => { if (confirm(`Delete ${f.name}?`)) { await deleteFile(f.id); reload(); } }} />)}</ul>
+
+        <div className="mt-4 flex items-center justify-between">
+          <span className="text-xs font-medium text-muted-foreground">{list.length} Files</span>
+          <div className="flex items-center gap-3">
+            <div className="flex rounded-lg border bg-background p-0.5">
+              <button
+                type="button"
+                aria-label="List view"
+                onClick={() => setViewMode("list")}
+                className={`rounded-md p-1.5 ${viewMode === "list" ? "bg-muted text-foreground" : "text-muted-foreground"}`}
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Grid view"
+                onClick={() => setViewMode("grid")}
+                className={`rounded-md p-1.5 ${viewMode === "grid" ? "bg-muted text-foreground" : "text-muted-foreground"}`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <label className="relative flex items-center gap-1 text-xs">
+              <span className="text-muted-foreground">Sort:</span>
+              <select
+                aria-label="Sort by"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as keyof typeof sorts)}
+                className="appearance-none bg-transparent pr-4 font-semibold outline-hidden"
+              >
+                {Object.entries(sorts).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-0 h-3.5 w-3.5" />
+            </label>
+          </div>
+        </div>
+
+        {files && list.length === 0 && (
+          <p className="mt-6 rounded-2xl bg-muted p-6 text-center text-sm text-muted-foreground">
+            No matching files found.
+          </p>
+        )}
+
+        {viewMode === "list" ? (
+          <ul className="mt-3 divide-y">
+            {list.map((f) => (
+              <FileRow
+                key={f.id}
+                f={f}
+                folders={folders}
+                onChanged={reload}
+                onDelete={async () => {
+                  if (confirm(`Delete ${f.name}?`)) {
+                    await deleteFile(f.id);
+                    reload();
+                    toast.success("File deleted");
+                  }
+                }}
+              />
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {list.map((f) => {
+              const isPdf = kindOf(f.name, f.type) === "PDF";
+              return (
+                <div
+                  key={f.id}
+                  className="flex flex-col justify-between rounded-2xl border bg-background p-3 shadow-soft"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isPdf) void appNav({ to: "/view", search: { id: f.id } });
+                      else {
+                        const u = URL.createObjectURL(f.blob);
+                        window.open(u, "_blank", "noopener,noreferrer");
+                      }
+                    }}
+                    className="flex flex-col items-center gap-2 text-center"
+                  >
+                    <KindBadge name={f.name} type={f.type} />
+                    <p className="w-full truncate text-xs font-semibold text-foreground">
+                      {f.name}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">{fmtSize(f.size)}</p>
+                  </button>
+                  <div className="mt-2 flex items-center justify-between border-t pt-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await toggleFavorite(f.id);
+                        reload();
+                      }}
+                      className="rounded-lg p-1 hover:bg-muted"
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 ${f.favorite ? "fill-amber-400 text-amber-400" : "text-muted-foreground"}`}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const u = URL.createObjectURL(f.blob);
+                        const a = document.createElement("a");
+                        a.href = u;
+                        a.download = f.name;
+                        a.click();
+                        setTimeout(() => URL.revokeObjectURL(u), 2000);
+                      }}
+                      className="rounded-lg p-1 hover:bg-muted"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (confirm(`Delete ${f.name}?`)) {
+                          await deleteFile(f.id);
+                          reload();
+                        }
+                      }}
+                      className="rounded-lg p-1 text-destructive hover:bg-muted"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
