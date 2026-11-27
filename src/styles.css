@@ -63,6 +63,13 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-success: var(--success);
+  --color-k-pdf: var(--k-pdf);
+  --color-k-img: var(--k-img);
+  --color-k-doc: var(--k-doc);
+  --color-k-xls: var(--k-xls);
+  --color-k-ppt: var(--k-ppt);
+  --color-k-file: var(--k-file);
+  --color-k-pink: var(--k-pink);
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", sans-serif;
   --color-sidebar: var(--sidebar);
@@ -93,6 +100,14 @@
   --accent-foreground: oklch(0.3 0.1 268);
   --success: oklch(0.6 0.15 155);
   --cyan: oklch(0.75 0.15 225);
+  --k-pdf: oklch(0.64 0.21 22);
+  --k-img: oklch(0.55 0.2 285);
+  --k-doc: oklch(0.72 0.13 225);
+  --k-xls: oklch(0.72 0.2 145);
+  --k-ppt: oklch(0.8 0.16 80);
+  --k-file: oklch(0.7 0.02 264);
+  --k-pink: oklch(0.68 0.25 330);
+  --backdrop: linear-gradient(160deg, oklch(0.8 0.1 270), oklch(0.6 0.2 275));
   --gradient-brand: linear-gradient(135deg, var(--primary), var(--secondary) 60%, var(--cyan));
   --shadow-glow: 0 12px 30px -12px color-mix(in oklab, var(--primary) 60%, transparent);
   --shadow-soft: 0 4px 20px -8px color-mix(in oklab, var(--foreground) 15%, transparent);
@@ -168,3 +183,5 @@
 @utility shadow-glow { box-shadow: var(--shadow-glow); }
 @utility shadow-soft { box-shadow: var(--shadow-soft); }
 @utility font-display { font-family: var(--font-display); }
+@utility bg-backdrop { background-image: var(--backdrop); }
+@utility tile { background-image: linear-gradient(160deg, color-mix(in oklab, currentColor 75%, white), currentColor); }

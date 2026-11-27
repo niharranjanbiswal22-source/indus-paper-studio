@@ -85,8 +85,11 @@ export async function rotatePdf(file: File, angle: number) {
   return d.save();
 }
 
+/** Downloads the PDF and keeps a copy in the on-device library. */
 export function download(bytes: Uint8Array, name: string) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+  const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
+  void import("./file-store").then((m) => m.saveFile(blob, name, "created"));
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a"); a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
