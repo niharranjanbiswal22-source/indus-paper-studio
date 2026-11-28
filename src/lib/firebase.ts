@@ -1,22 +1,35 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
 
-const env = import.meta.env as Record<string, string | undefined>;
 const firebaseConfig = {
-  apiKey: env["VITE_FIREBASE_API_KEY"]?.trim() ?? "",
-  authDomain: env["VITE_FIREBASE_AUTH_DOMAIN"]?.trim() ?? "",
-  projectId: env["VITE_FIREBASE_PROJECT_ID"]?.trim() ?? "",
-  storageBucket: env["VITE_FIREBASE_STORAGE_BUCKET"]?.trim() ?? "",
-  messagingSenderId: env["VITE_FIREBASE_MESSAGING_SENDER_ID"]?.trim() ?? "",
-  appId: env["VITE_FIREBASE_APP_ID"]?.trim() ?? "",
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() ?? "",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() ?? "",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() ?? "",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() ?? "",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() ?? "",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID?.trim() ?? "",
 };
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey &&
-  firebaseConfig.authDomain &&
-  firebaseConfig.projectId &&
-  firebaseConfig.appId,
-);
+export function getMissingFirebaseKeys(): string[] {
+  const missing: string[] = [];
+  if (!firebaseConfig.apiKey) missing.push("VITE_FIREBASE_API_KEY");
+  if (!firebaseConfig.authDomain) missing.push("VITE_FIREBASE_AUTH_DOMAIN");
+  if (!firebaseConfig.projectId) missing.push("VITE_FIREBASE_PROJECT_ID");
+  if (!firebaseConfig.appId) missing.push("VITE_FIREBASE_APP_ID");
+  return missing;
+}
+
+export const isFirebaseConfigured = getMissingFirebaseKeys().length === 0;
+
+/**
+ * Returns true when running inside Capacitor's native Android/iOS shell rather
+ * than a regular web browser.
+ */
+export function isNativeCapacitor(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return typeof cap?.isNativePlatform === "function" && cap.isNativePlatform();
+}
 
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;

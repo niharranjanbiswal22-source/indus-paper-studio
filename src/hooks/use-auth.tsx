@@ -17,7 +17,12 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
-import { friendlyAuthError, getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
+import {
+  friendlyAuthError,
+  getFirebaseAuth,
+  isFirebaseConfigured,
+  isNativeCapacitor,
+} from "@/lib/firebase";
 import { clearAllFiles } from "@/lib/file-store";
 import { loadSettings, saveSettings } from "@/lib/settings-store";
 
@@ -80,7 +85,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    getRedirectResult(auth).catch(() => {});
+    if (!isNativeCapacitor()) {
+      getRedirectResult(auth).catch(() => {});
+    }
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser) {
         const mapped = toAuthUser(fbUser);
@@ -136,6 +143,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = async () => {
     const auth = requireAuth();
+    if (isNativeCapacitor()) {
+      throw new Error(
+        "Google Sign-In inside the Android APK requires native Android Google Sign-In setup (google-services.json + SHA-1). Please sign in or register using Email & Password above.",
+      );
+    }
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     try {
@@ -200,6 +212,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (code === "auth/requires-recent-login") {
         const usesGoogle = current.providerData.some((p) => p.providerId === "google.com");
         if (usesGoogle) {
+          if (isNativeCapacitor()) {
+            throw new Error(
+              "Re-authenticating with Google inside the standalone Android APK requires native Google Sign-In setup. Please delete this Google-linked account from the INDUS PDF web app.",
+            );
+          }
           await reauthenticateWithPopup(current, new GoogleAuthProvider());
           await deleteUser(current);
         } else if (opts?.currentPassword && current.email) {

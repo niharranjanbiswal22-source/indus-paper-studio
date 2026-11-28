@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   Mail,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Logo, Msg, ThemeToggleButton } from "@/components/tool-shell";
 import { useAuth } from "@/hooks/use-auth";
+import { getMissingFirebaseKeys, isNativeCapacitor } from "@/lib/firebase";
 import { getInitials } from "@/lib/settings-store";
 import { toast } from "sonner";
 
@@ -87,6 +88,12 @@ function AuthPage() {
   const [wipeLocalOnDelete, setWipeLocalOnDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>({});
+  const [nativeApp, setNativeApp] = useState(false);
+  const missingKeys = getMissingFirebaseKeys();
+
+  useEffect(() => {
+    setNativeApp(isNativeCapacitor());
+  }, []);
 
   const switchMode = (next: "login" | "register" | "forgot") => {
     setMode(next);
@@ -209,8 +216,15 @@ function AuthPage() {
             <p className="text-muted-foreground leading-relaxed">
               Add your Firebase Web App keys (<code>VITE_FIREBASE_API_KEY</code>,{" "}
               <code>VITE_FIREBASE_AUTH_DOMAIN</code>, <code>VITE_FIREBASE_PROJECT_ID</code>,{" "}
-              <code>VITE_FIREBASE_APP_ID</code>) to <code>.env.local</code> and enable
-              Email/Password + Google providers in Firebase Console.
+              <code>VITE_FIREBASE_APP_ID</code>) to{" "}
+              <code>{nativeApp ? "GitHub Actions Repository Secrets" : ".env.local"}</code> and
+              enable Email/Password + Google providers in Firebase Console.
+              {missingKeys.length > 0 && (
+                <>
+                  {" "}
+                  Missing in this build: <code>{missingKeys.join(", ")}</code>.
+                </>
+              )}
             </p>
             <Link to="/" className="inline-block font-semibold text-primary hover:underline">
               Continue using PDF tools offline →
@@ -538,6 +552,13 @@ function AuthPage() {
                   <GoogleIcon />
                   Continue with Google
                 </button>
+                {nativeApp && (
+                  <p className="text-center text-[11px] text-muted-foreground">
+                    Inside the standalone Android APK, sign in or register with Email &amp; Password
+                    above. Google OAuth in the APK requires native Android setup (
+                    <code>google-services.json</code> + SHA-1).
+                  </p>
+                )}
               </>
             )}
 
