@@ -19,7 +19,12 @@ import {
   renderSinglePage,
   type RenderedPage,
 } from "@/lib/pdf-render";
-import { consumeStagedPreviewFile, exportBlobToDevice, yieldToMain } from "@/lib/device-files";
+import {
+  clearStagedPreviewFile,
+  exportBlobToDevice,
+  getStagedPreviewFile,
+  yieldToMain,
+} from "@/lib/device-files";
 import { fmtSize } from "@/lib/pdf-tools";
 
 export const Route = createFileRoute("/view")({
@@ -96,8 +101,11 @@ function ViewerPage() {
       }
     } catch (e) {
       if (!ctrl.signal.aborted) {
-        setProgress(null);
         setError(e instanceof Error ? e.message : "Could not open this PDF");
+      }
+    } finally {
+      if (jobAbortRef.current === ctrl) {
+        setProgress(null);
       }
     }
   };
@@ -107,21 +115,25 @@ function ViewerPage() {
   useEffect(() => {
     if (!id) return;
     if (id === "staged") {
-      const staged = consumeStagedPreviewFile();
+      const staged = getStagedPreviewFile();
       if (staged) void loadFile(staged);
       else setError("Preview session expired. Open the PDF from your library below.");
-      return;
+      return () => {
+        jobAbortRef.current?.abort();
+      };
     }
+    let cancelled = false;
     void getFile(id).then((sf) => {
+      if (cancelled) return;
       if (sf) void loadFile(storedFileToFile(sf));
       else setError("Saved document could not be found in your library.");
     });
+    return () => {
+      cancelled = true;
+      jobAbortRef.current?.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-
-  useEffect(() => {
-    return () => jobAbortRef.current?.abort();
-  }, []);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -324,6 +336,8 @@ function ViewerPage() {
               <button
                 type="button"
                 onClick={() => {
+                  jobAbortRef.current?.abort();
+                  clearStagedPreviewFile();
                   setFile(null);
                   setPages([]);
                 }}

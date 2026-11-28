@@ -47,10 +47,12 @@ export function stagePreviewFile(blob: Blob, name: string): void {
   };
 }
 
-export function consumeStagedPreviewFile(): File | null {
-  const item = pendingPreview;
+export function getStagedPreviewFile(): File | null {
+  return pendingPreview?.file ?? null;
+}
+
+export function clearStagedPreviewFile(): void {
   pendingPreview = null;
-  return item?.file ?? null;
 }
 
 async function writeCapacitorFile(

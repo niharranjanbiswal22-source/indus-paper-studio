@@ -21,7 +21,7 @@ import {
   fmtSize,
 } from "@/lib/pdf-tools";
 import { kindOf } from "@/lib/file-store";
-import { stagePreviewFile, consumeStagedPreviewFile } from "@/lib/device-files";
+import { stagePreviewFile, getStagedPreviewFile, clearStagedPreviewFile } from "@/lib/device-files";
 
 async function makeSamplePdf(title: string, pages = 2): Promise<File> {
   const bytes = await textToPdf(
@@ -58,12 +58,13 @@ describe("PDF utilities", () => {
     expect(kindOf("archive.zip")).toBe("ZIP");
   });
 
-  it("sanitizes unsafe filenames, stages preview files once, and handles empty files safely", async () => {
+  it("sanitizes unsafe filenames, stages preview files cleanly, and handles empty files safely", async () => {
     expect(sanitizeFilename("../../etc/passwd\x00.pdf")).toBe("etc-passwd.pdf");
     stagePreviewFile(new Blob(["%PDF-1.4"], { type: "application/pdf" }), "../test.pdf");
-    const staged = consumeStagedPreviewFile();
-    expect(staged?.name).toBe("test.pdf");
-    expect(consumeStagedPreviewFile()).toBeNull();
+    expect(getStagedPreviewFile()?.name).toBe("test.pdf");
+    expect(getStagedPreviewFile()?.name).toBe("test.pdf");
+    clearStagedPreviewFile();
+    expect(getStagedPreviewFile()).toBeNull();
     expect(fmtSize(0)).toBe("0 KB");
     const emptyPdf = new File([], "empty.pdf", { type: "application/pdf" });
     await expect(pageCount(emptyPdf)).rejects.toThrow(/empty/i);
