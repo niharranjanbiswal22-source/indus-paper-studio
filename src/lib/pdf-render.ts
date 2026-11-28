@@ -1,7 +1,21 @@
 // Browser-only PDF rendering and text extraction via pdfjs-dist.
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { yieldToMain } from "./device-files";
 
 let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
+
+export async function closePdfDocument(doc: PDFDocumentProxy): Promise<void> {
+  try {
+    const withDestroy = doc as PDFDocumentProxy & { destroy?: () => Promise<void> };
+    if (typeof withDestroy.destroy === "function") {
+      await withDestroy.destroy();
+    } else {
+      await doc.cleanup();
+    }
+  } catch {
+    // ignore cleanup failures
+  }
+}
 
 async function getPdfJs() {
   if (!pdfjsPromise) {
@@ -69,11 +83,15 @@ export async function renderSinglePage(
 
   await page.render({ canvasContext: ctx, viewport, canvas }).promise;
   const dataUrl = canvas.toDataURL(format, quality);
+  const outWidth = canvas.width;
+  const outHeight = canvas.height;
+  canvas.width = 0;
+  canvas.height = 0;
   page.cleanup();
   return {
     pageNumber,
-    width: canvas.width,
-    height: canvas.height,
+    width: outWidth,
+    height: outHeight,
     dataUrl,
   };
 }
@@ -85,6 +103,7 @@ export async function renderPdfPages(
     format?: "image/png" | "image/jpeg";
     quality?: number;
     password?: string;
+    signal?: AbortSignal;
     onProgress?: (done: number, total: number) => void;
   },
 ): Promise<RenderedPage[]> {
@@ -93,6 +112,7 @@ export async function renderPdfPages(
   const out: RenderedPage[] = [];
   try {
     for (let i = 1; i <= total; i++) {
+      if (opts?.signal?.aborted) break;
       out.push(
         await renderSinglePage(
           doc,
@@ -103,9 +123,10 @@ export async function renderPdfPages(
         ),
       );
       opts?.onProgress?.(i, total);
+      await yieldToMain();
     }
   } finally {
-    await doc.cleanup();
+    await closePdfDocument(doc);
   }
   return out;
 }
@@ -115,38 +136,51 @@ export interface ExtractedPageText {
   text: string;
 }
 
-export async function extractPdfText(
-  source: File | Blob | Uint8Array,
-  opts?: { password?: string; onProgress?: (done: number, total: number) => void },
+export async function extractPdfTextFromDoc(
+  doc: PDFDocumentProxy,
+  opts?: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
 ): Promise<ExtractedPageText[]> {
-  const doc = await openPdfDocument(source, opts?.password);
   const total = doc.numPages;
   const pages: ExtractedPageText[] = [];
-  try {
-    for (let i = 1; i <= total; i++) {
-      const page = await doc.getPage(i);
-      const content = await page.getTextContent();
-      const lines: string[] = [];
-      let currentLine = "";
-      let lastY: number | null = null;
-      for (const item of content.items) {
-        if (!("str" in item)) continue;
-        const y = Array.isArray(item.transform) ? Number(item.transform[5]) : null;
-        if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
-          if (currentLine.trim()) lines.push(currentLine.trim());
-          currentLine = item.str;
-        } else {
-          currentLine += (currentLine && item.str ? " " : "") + item.str;
-        }
-        lastY = y;
+  for (let i = 1; i <= total; i++) {
+    if (opts?.signal?.aborted) break;
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    const lines: string[] = [];
+    let currentLine = "";
+    let lastY: number | null = null;
+    for (const item of content.items) {
+      if (!("str" in item)) continue;
+      const y = Array.isArray(item.transform) ? Number(item.transform[5]) : null;
+      if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+        if (currentLine.trim()) lines.push(currentLine.trim());
+        currentLine = item.str;
+      } else {
+        currentLine += (currentLine && item.str ? " " : "") + item.str;
       }
-      if (currentLine.trim()) lines.push(currentLine.trim());
-      pages.push({ pageNumber: i, text: lines.join("\n") });
-      page.cleanup();
-      opts?.onProgress?.(i, total);
+      lastY = y;
     }
-  } finally {
-    await doc.cleanup();
+    if (currentLine.trim()) lines.push(currentLine.trim());
+    pages.push({ pageNumber: i, text: lines.join("\n") });
+    page.cleanup();
+    opts?.onProgress?.(i, total);
+    if (i % 3 === 0) await yieldToMain();
   }
   return pages;
+}
+
+export async function extractPdfText(
+  source: File | Blob | Uint8Array,
+  opts?: {
+    password?: string;
+    signal?: AbortSignal;
+    onProgress?: (done: number, total: number) => void;
+  },
+): Promise<ExtractedPageText[]> {
+  const doc = await openPdfDocument(source, opts?.password);
+  try {
+    return await extractPdfTextFromDoc(doc, opts);
+  } finally {
+    await closePdfDocument(doc);
+  }
 }

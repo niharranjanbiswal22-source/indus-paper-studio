@@ -36,6 +36,7 @@ interface ScanPage {
 function ScannerPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const scanUrlsRef = useRef<string[]>([]);
   const [cameraOn, setCameraOn] = useState(false);
   const [camError, setCamError] = useState("");
   const [scans, setScans] = useState<ScanPage[]>([]);
@@ -54,11 +55,11 @@ function ScannerPage() {
   };
 
   useEffect(() => {
+    const urls = scanUrlsRef.current;
     return () => {
       stopCamera();
-      scans.forEach((s) => URL.revokeObjectURL(s.url));
+      urls.forEach((u) => URL.revokeObjectURL(u));
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const startCamera = async () => {
@@ -93,10 +94,12 @@ function ScannerPage() {
   };
 
   const addFileAsScan = (f: File) => {
+    const url = URL.createObjectURL(f);
+    scanUrlsRef.current.push(url);
     const item: ScanPage = {
       id: crypto.randomUUID(),
       file: f,
-      url: URL.createObjectURL(f),
+      url,
       filter: "enhance",
       rotation: 0,
       brightness: 5,
@@ -119,6 +122,8 @@ function ScannerPage() {
     const blob: Blob = await new Promise((res, rej) =>
       c.toBlob((b) => (b ? res(b) : rej(new Error("Capture failed"))), "image/jpeg", 0.94),
     );
+    c.width = 0;
+    c.height = 0;
     const file = new File([blob], `scan-${scans.length + 1}.jpg`, { type: "image/jpeg" });
     addFileAsScan(file);
   };
@@ -197,13 +202,29 @@ function ScannerPage() {
                 Camera video is processed locally in memory and never uploaded anywhere.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={startCamera}
-              className="inline-flex items-center gap-2 rounded-2xl bg-brand px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-glow"
-            >
-              <Camera className="h-4 w-4" /> Start Camera
-            </button>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-brand px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-glow">
+                <Camera className="h-4 w-4" /> Take Photo (Phone Camera)
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files ?? []);
+                    picked.forEach(addFileAsScan);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={startCamera}
+                className="inline-flex items-center gap-2 rounded-2xl border bg-background px-5 py-2.5 text-sm font-semibold hover:bg-muted"
+              >
+                <Camera className="h-4 w-4" /> Live Preview
+              </button>
+            </div>
           </div>
         ) : (
           <div className="space-y-3">

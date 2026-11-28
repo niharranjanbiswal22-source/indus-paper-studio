@@ -1,5 +1,6 @@
 // Browser-only OCR via tesseract.js + pdfjs-dist page rendering.
-import { openPdfDocument, renderSinglePage } from "./pdf-render";
+import { closePdfDocument, openPdfDocument, renderSinglePage } from "./pdf-render";
+import { yieldToMain } from "./device-files";
 
 export const OCR_LANGUAGES = [
   { code: "eng", label: "English" },
@@ -69,7 +70,7 @@ export async function runOcrOnPdf(
   try {
     for (let i = 1; i <= total; i++) {
       onProgress?.(Math.round(20 + ((i - 1) / total) * 78), `Scanning page ${i} of ${total}…`);
-      const rendered = await renderSinglePage(doc, i, 2.0, "image/png");
+      const rendered = await renderSinglePage(doc, i, 2.0, "image/jpeg", 0.9);
       const {
         data: { text, confidence },
       } = await worker.recognize(rendered.dataUrl);
@@ -78,6 +79,7 @@ export async function runOcrOnPdf(
         text: text.trim(),
         confidence: Math.round(confidence),
       });
+      await yieldToMain();
     }
     onProgress?.(100, "OCR complete");
     return {
@@ -88,6 +90,6 @@ export async function runOcrOnPdf(
     };
   } finally {
     await worker.terminate();
-    await doc.cleanup();
+    await closePdfDocument(doc);
   }
 }

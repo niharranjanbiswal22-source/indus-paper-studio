@@ -156,12 +156,25 @@
     border-color: var(--color-border);
   }
 
+  html {
+    touch-action: manipulation;
+    overscroll-behavior-y: contain;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: var(--color-background);
     color: var(--color-foreground);
     -webkit-tap-highlight-color: transparent;
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   }
+}
+
+@utility pt-safe {
+  padding-top: max(1rem, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+}
+@utility pb-safe {
+  padding-bottom: max(1.5rem, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 @utility bg-brand {

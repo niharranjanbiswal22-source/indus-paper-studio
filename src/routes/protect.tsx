@@ -96,8 +96,9 @@ function ProtectPage() {
     setMsg({});
     try {
       const rendered = await renderPdfPages(file, {
-        scale: 1.25,
-        format: "image/png",
+        scale: 1.2,
+        format: "image/jpeg",
+        quality: 0.86,
         onProgress: (d, t) => setProgress(Math.round((d / t) * 100)),
       });
       setRedactPages(rendered);

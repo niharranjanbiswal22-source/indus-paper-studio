@@ -8,12 +8,13 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { applyTheme, loadSettings } from "../lib/settings-store";
+import { isNativeCapacitor } from "../lib/firebase";
 import { AuthProvider } from "../hooks/use-auth";
 
 function NotFoundComponent() {
@@ -132,6 +133,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+  const stackRef = useRef<string[]>([router.state.location.pathname || "/"]);
+  const poppingRef = useRef(false);
 
   useEffect(() => {
     applyTheme(loadSettings().theme);
@@ -140,6 +144,73 @@ function RootComponent() {
     media?.addEventListener?.("change", onSys);
     return () => media?.removeEventListener?.("change", onSys);
   }, []);
+
+  useEffect(() => {
+    const unsub = router.subscribe("onResolved", ({ toLocation }) => {
+      const path = toLocation.pathname || "/";
+      if (path === "/") {
+        stackRef.current = ["/"];
+        poppingRef.current = false;
+        return;
+      }
+      if (poppingRef.current) {
+        poppingRef.current = false;
+        return;
+      }
+      const stack = stackRef.current;
+      if (stack[stack.length - 1] !== path) {
+        stack.push(path);
+      }
+    });
+
+    if (!isNativeCapacitor()) return unsub;
+
+    let cancelled = false;
+    let removeListener: (() => Promise<void>) | undefined;
+
+    void import("@capacitor/app").then(async ({ App }) => {
+      if (cancelled) return;
+      const handle = await App.addListener("backButton", () => {
+        const backEvent = new CustomEvent("indus-back", { cancelable: true });
+        window.dispatchEvent(backEvent);
+        if (backEvent.defaultPrevented) return;
+
+        const currentPath = router.state.location.pathname || "/";
+        if (currentPath === "/") {
+          void App.exitApp();
+          return;
+        }
+
+        const stack = stackRef.current;
+        if (stack.length > 1) {
+          stack.pop();
+          poppingRef.current = true;
+          router.history.back();
+          setTimeout(() => {
+            if (poppingRef.current && router.state.location.pathname === currentPath) {
+              poppingRef.current = false;
+              stackRef.current = ["/"];
+              void router.navigate({ to: "/", replace: true });
+            }
+          }, 120);
+        } else {
+          stackRef.current = ["/"];
+          void router.navigate({ to: "/", replace: true });
+        }
+      });
+      if (cancelled) {
+        await handle.remove();
+      } else {
+        removeListener = () => handle.remove();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsub();
+      if (removeListener) void removeListener();
+    };
+  }, [router]);
 
   return (
     <QueryClientProvider client={queryClient}>

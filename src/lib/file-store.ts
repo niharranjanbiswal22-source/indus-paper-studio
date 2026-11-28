@@ -1,4 +1,6 @@
 // Local-only document library in IndexedDB: files never leave the device.
+import { sanitizeFilename } from "./device-files";
+
 export type FileSource = "created" | "imported" | "scanned";
 
 export type StoredFile = {
@@ -23,6 +25,8 @@ const DB_VERSION = 2;
 const STORE = "files";
 const FOLDERS_STORE = "folders";
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function emitFilesChanged() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("indus-files"));
@@ -30,7 +34,8 @@ function emitFilesChanged() {
 }
 
 function open(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise<IDBDatabase>((res, rej) => {
     const r = indexedDB.open(DB, DB_VERSION);
     r.onupgradeneeded = () => {
       const db = r.result;
@@ -41,9 +46,26 @@ function open(): Promise<IDBDatabase> {
         db.createObjectStore(FOLDERS_STORE, { keyPath: "name" });
       }
     };
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      const db = r.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      res(db);
+    };
+    r.onerror = () => {
+      dbPromise = null;
+      rej(r.error);
+    };
+    r.onblocked = () => {
+      dbPromise = null;
+    };
   });
+  return dbPromise;
 }
 
 async function tx<T>(
@@ -77,31 +99,13 @@ export async function clearAllFiles(): Promise<void> {
   emitFilesChanged();
 }
 
-function cleanName(raw: string, fallback = "indus-file"): string {
-  const noCtrl = Array.from(raw)
-    .filter((ch) => {
-      const code = ch.charCodeAt(0);
-      return code >= 32 && code !== 127;
-    })
-    .join("");
-  return (
-    noCtrl
-      .replace(/\.{2,}/g, "")
-      .replace(/[/\\]+/g, "-")
-      .replace(/[<>:"|?*]/g, "-")
-      .trim()
-      .replace(/^[.-]+/, "")
-      .slice(0, 180) || fallback
-  );
-}
-
 export async function saveFile(
   blob: Blob,
   name: string,
   source: FileSource,
   opts?: { favorite?: boolean; folder?: string },
 ): Promise<StoredFile> {
-  const safeName = cleanName(name);
+  const safeName = sanitizeFilename(name, "indus-file");
   const f: StoredFile = {
     id: crypto.randomUUID(),
     name: safeName,
@@ -111,7 +115,7 @@ export async function saveFile(
     source,
     blob,
     ...(opts?.favorite !== undefined ? { favorite: opts.favorite } : {}),
-    ...(opts?.folder !== undefined ? { folder: cleanName(opts.folder, "Folder") } : {}),
+    ...(opts?.folder !== undefined ? { folder: sanitizeFilename(opts.folder, "Folder") } : {}),
   };
   await tx(STORE, "readwrite", (s) => s.put(f));
   emitFilesChanged();
@@ -131,7 +135,7 @@ export async function updateFile(
 }
 
 export async function renameFile(id: string, name: string): Promise<StoredFile | undefined> {
-  const trimmed = cleanName(name, "");
+  const trimmed = sanitizeFilename(name, "");
   if (!trimmed) return undefined;
   return updateFile(id, { name: trimmed });
 }

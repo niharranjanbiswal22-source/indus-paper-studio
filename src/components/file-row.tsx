@@ -1,6 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Download, Trash2, Star, Share2, Pencil, FolderInput } from "lucide-react";
+import { Download, Trash2, Star, Share2, Pencil, FolderInput, Check, X } from "lucide-react";
+import { useState } from "react";
 import { fmtSize, shareBlobFile } from "@/lib/pdf-tools";
+import { exportBlobToDevice } from "@/lib/device-files";
+import { isNativeCapacitor } from "@/lib/firebase";
 import {
   kindOf,
   renameFile,
@@ -48,10 +51,19 @@ export function FileRow({
 }) {
   const nav = useNavigate();
   const isPdf = kindOf(f.name, f.type) === "PDF";
+  const [renaming, setRenaming] = useState(false);
+  const [draftName, setDraftName] = useState(f.name);
+  const [movingFolder, setMovingFolder] = useState(false);
+  const [draftFolder, setDraftFolder] = useState(f.folder ?? "");
+  const [confirmDel, setConfirmDel] = useState(false);
 
-  const open = () => {
+  const open = async () => {
     if (isPdf) {
       void nav({ to: "/view", search: { id: f.id } });
+      return;
+    }
+    if (isNativeCapacitor()) {
+      await shareBlobFile(f.blob, f.name).catch(() => {});
       return;
     }
     const u = URL.createObjectURL(f.blob);
@@ -60,12 +72,7 @@ export function FileRow({
   };
 
   const save = () => {
-    const u = URL.createObjectURL(f.blob);
-    const a = document.createElement("a");
-    a.href = u;
-    a.download = f.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(u), 30000);
+    void exportBlobToDevice(f.blob, f.name);
   };
 
   const share = async () => {
@@ -80,13 +87,14 @@ export function FileRow({
     }
   };
 
-  const doRename = async () => {
-    const next = window.prompt("Rename file:", f.name);
-    if (next && next.trim() && next.trim() !== f.name) {
-      await renameFile(f.id, next.trim());
+  const commitRename = async () => {
+    const next = draftName.trim();
+    if (next && next !== f.name) {
+      await renameFile(f.id, next);
       onChanged?.();
       toast.success("Renamed");
     }
+    setRenaming(false);
   };
 
   const doStar = async () => {
@@ -94,102 +102,209 @@ export function FileRow({
     onChanged?.();
   };
 
-  const doMoveFolder = async () => {
-    const folderNames = (folders ?? []).map((x) => x.name);
-    const hint = folderNames.length ? `Existing: ${folderNames.join(", ")}\n` : "";
-    const target = window.prompt(
-      `${hint}Enter folder name (leave blank to remove from folder):`,
-      f.folder ?? "",
-    );
-    if (target === null) return;
-    await moveFileToFolder(f.id, target.trim() || undefined);
+  const commitMoveFolder = async () => {
+    const nextFolder = draftFolder.trim() || undefined;
+    await moveFileToFolder(f.id, nextFolder);
     onChanged?.();
-    toast.success(target.trim() ? `Moved to "${target.trim()}"` : "Removed from folder");
+    setMovingFolder(false);
+    toast.success(nextFolder ? `Moved to "${nextFolder}"` : "Removed from folder");
   };
 
   return (
-    <li className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 rounded-2xl px-2 py-2.5 transition hover:bg-muted/60">
-      <button type="button" onClick={open} aria-label={`Open ${f.name}`}>
-        <KindBadge name={f.name} type={f.type} />
-      </button>
-      <button type="button" onClick={open} className="min-w-0 text-left">
-        <p className="truncate text-sm font-medium text-foreground">{f.name}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>{fmtSize(f.size)}</span>
-          <span>·</span>
-          <span>
-            {new Date(f.created).toLocaleDateString(undefined, {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })}
-          </span>
-          {f.folder && (
-            <span className="rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-foreground">
-              {f.folder}
+    <li className="group rounded-2xl px-2 py-2.5 transition hover:bg-muted/60">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5">
+        <button type="button" onClick={() => void open()} aria-label={`Open ${f.name}`}>
+          <KindBadge name={f.name} type={f.type} />
+        </button>
+        <button type="button" onClick={() => void open()} className="min-w-0 text-left">
+          <p className="truncate text-sm font-medium text-foreground">{f.name}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span>{fmtSize(f.size)}</span>
+            <span>·</span>
+            <span>
+              {new Date(f.created).toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}
             </span>
-          )}
-        </p>
-      </button>
-      <div className="flex items-center gap-0.5 text-xs text-muted-foreground">
-        {!compact && <span className="mr-1 hidden sm:inline">{timeAgo(f.created)}</span>}
-        <button
-          type="button"
-          onClick={doStar}
-          aria-label={f.favorite ? `Unfavourite ${f.name}` : `Favourite ${f.name}`}
-          className="rounded-lg p-1.5 hover:bg-muted"
-        >
-          <Star
-            className={`h-4 w-4 ${f.favorite ? "fill-amber-400 text-amber-400" : "text-muted-foreground"}`}
-          />
+            {f.folder && (
+              <span className="rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-foreground">
+                {f.folder}
+              </span>
+            )}
+          </p>
         </button>
-        {!compact && (
-          <>
-            <button
-              type="button"
-              onClick={doRename}
-              aria-label={`Rename ${f.name}`}
-              className="rounded-lg p-1.5 hover:bg-muted"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={doMoveFolder}
-              aria-label={`Move ${f.name} to folder`}
-              className="rounded-lg p-1.5 hover:bg-muted"
-            >
-              <FolderInput className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={share}
-              aria-label={`Share ${f.name}`}
-              className="rounded-lg p-1.5 hover:bg-muted"
-            >
-              <Share2 className="h-4 w-4" />
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          onClick={save}
-          aria-label={`Download ${f.name}`}
-          className="rounded-lg p-1.5 hover:bg-muted"
-        >
-          <Download className="h-4 w-4" />
-        </button>
-        {onDelete && (
+        <div className="flex items-center gap-0.5 text-xs text-muted-foreground">
+          {!compact && <span className="mr-1 hidden sm:inline">{timeAgo(f.created)}</span>}
           <button
             type="button"
-            onClick={onDelete}
-            aria-label={`Delete ${f.name}`}
-            className="rounded-lg p-1.5 text-destructive hover:bg-muted"
+            onClick={doStar}
+            aria-label={f.favorite ? `Unfavourite ${f.name}` : `Favourite ${f.name}`}
+            className="rounded-lg p-1.5 hover:bg-muted"
           >
-            <Trash2 className="h-4 w-4" />
+            <Star
+              className={`h-4 w-4 ${f.favorite ? "fill-amber-400 text-amber-400" : "text-muted-foreground"}`}
+            />
           </button>
-        )}
+          {!compact && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftName(f.name);
+                  setRenaming((r) => !r);
+                  setMovingFolder(false);
+                  setConfirmDel(false);
+                }}
+                aria-label={`Rename ${f.name}`}
+                className="rounded-lg p-1.5 hover:bg-muted"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftFolder(f.folder ?? "");
+                  setMovingFolder((m) => !m);
+                  setRenaming(false);
+                  setConfirmDel(false);
+                }}
+                aria-label={`Move ${f.name} to folder`}
+                className="rounded-lg p-1.5 hover:bg-muted"
+              >
+                <FolderInput className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={share}
+                aria-label={`Share ${f.name}`}
+                className="rounded-lg p-1.5 hover:bg-muted"
+              >
+                <Share2 className="h-4 w-4" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={save}
+            aria-label={`Download ${f.name}`}
+            className="rounded-lg p-1.5 hover:bg-muted"
+          >
+            <Download className="h-4 w-4" />
+          </button>
+          {onDelete && !confirmDel && (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDel(true);
+                setRenaming(false);
+                setMovingFolder(false);
+              }}
+              aria-label={`Delete ${f.name}`}
+              className="rounded-lg p-1.5 text-destructive hover:bg-muted"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
+
+      {renaming && (
+        <div className="mt-2 flex items-center gap-1.5 pl-16">
+          <input
+            value={draftName}
+            onChange={(e) => setDraftName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void commitRename()}
+            className="min-w-0 flex-1 rounded-xl border bg-background px-3 py-1.5 text-xs text-foreground"
+            autoFocus
+          />
+          <button
+            type="button"
+            onClick={() => void commitRename()}
+            aria-label="Save name"
+            className="rounded-xl bg-primary p-1.5 text-primary-foreground"
+          >
+            <Check className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setRenaming(false)}
+            aria-label="Cancel rename"
+            className="rounded-xl border p-1.5 hover:bg-muted"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {movingFolder && (
+        <div className="mt-2 space-y-1.5 pl-16">
+          <div className="flex items-center gap-1.5">
+            <input
+              value={draftFolder}
+              onChange={(e) => setDraftFolder(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void commitMoveFolder()}
+              placeholder="Folder name (empty removes)"
+              className="min-w-0 flex-1 rounded-xl border bg-background px-3 py-1.5 text-xs text-foreground"
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={() => void commitMoveFolder()}
+              aria-label="Move to folder"
+              className="rounded-xl bg-primary p-1.5 text-primary-foreground"
+            >
+              <Check className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMovingFolder(false)}
+              aria-label="Cancel move"
+              className="rounded-xl border p-1.5 hover:bg-muted"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {folders && folders.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {folders.map((fld) => (
+                <button
+                  key={fld.name}
+                  type="button"
+                  onClick={() => setDraftFolder(fld.name)}
+                  className="rounded-lg border bg-background px-2 py-0.5 text-[11px] hover:bg-muted"
+                >
+                  {fld.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {confirmDel && onDelete && (
+        <div className="mt-2 flex items-center justify-end gap-2 pl-16">
+          <span className="text-xs text-destructive font-medium">Delete this file?</span>
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmDel(false);
+              onDelete();
+            }}
+            className="rounded-xl bg-destructive px-2.5 py-1 text-xs font-semibold text-destructive-foreground"
+          >
+            Delete
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmDel(false)}
+            className="rounded-xl border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
     </li>
   );
 }

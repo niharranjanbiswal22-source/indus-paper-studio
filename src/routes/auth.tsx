@@ -170,7 +170,7 @@ function AuthPage() {
 
   return (
     <div className="min-h-screen bg-backdrop sm:py-8">
-      <div className="mx-auto min-h-screen max-w-lg bg-card px-5 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] sm:min-h-0 sm:rounded-[2.5rem] sm:pt-6 sm:shadow-glow">
+      <div className="mx-auto min-h-screen max-w-lg bg-card px-5 pb-safe pt-[max(1.5rem,var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] sm:min-h-0 sm:rounded-[2.5rem] sm:pt-6 sm:shadow-glow">
         <header className="flex items-center justify-between">
           <Link
             to="/"

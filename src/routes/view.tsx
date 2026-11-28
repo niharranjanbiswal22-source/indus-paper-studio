@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ZoomIn,
   ZoomOut,
@@ -13,11 +13,13 @@ import {
 import { ToolShell, DropZone, Msg, ProgressBar } from "@/components/tool-shell";
 import { getFile, storedFileToFile } from "@/lib/file-store";
 import {
-  extractPdfText,
+  closePdfDocument,
+  extractPdfTextFromDoc,
   openPdfDocument,
   renderSinglePage,
   type RenderedPage,
 } from "@/lib/pdf-render";
+import { consumeStagedPreviewFile, exportBlobToDevice, yieldToMain } from "@/lib/device-files";
 import { fmtSize } from "@/lib/pdf-tools";
 
 export const Route = createFileRoute("/view")({
@@ -48,35 +50,68 @@ function ViewerPage() {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [fullscreen, setFullscreen] = useState(false);
+  const jobAbortRef = useRef<AbortController | null>(null);
 
-  const loadFile = async (f: File) => {
+  const renderDocument = async (f: File, targetZoom: number, resetPage = true) => {
+    jobAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    jobAbortRef.current = ctrl;
+
     setError("");
     setFile(f);
     setPages([]);
-    setTexts([]);
-    setCurrent(1);
-    setProgress(5);
+    if (resetPage) {
+      setTexts([]);
+      setCurrent(1);
+    }
+    setProgress(8);
+
     try {
       const proxy = await openPdfDocument(f);
-      const total = proxy.numPages;
-      const rendered: RenderedPage[] = [];
-      for (let i = 1; i <= total; i++) {
-        rendered.push(await renderSinglePage(proxy, i, zoom, "image/png"));
-        setProgress(Math.round((i / total) * 85));
+      try {
+        const total = proxy.numPages;
+        const rendered: RenderedPage[] = [];
+        for (let i = 1; i <= total; i++) {
+          if (ctrl.signal.aborted) return;
+          const pageImg = await renderSinglePage(proxy, i, targetZoom, "image/jpeg", 0.88);
+          if (ctrl.signal.aborted) return;
+          rendered.push(pageImg);
+          setPages([...rendered]);
+          if (i === 1 && total > 1) {
+            setProgress(Math.round((1 / total) * 90));
+          } else {
+            setProgress(i < total ? Math.round((i / total) * 90) : null);
+          }
+          await yieldToMain();
+        }
+        setProgress(null);
+        if (resetPage && !ctrl.signal.aborted) {
+          const extracted = await extractPdfTextFromDoc(proxy, { signal: ctrl.signal });
+          if (!ctrl.signal.aborted) {
+            setTexts(extracted.map((p) => p.text));
+          }
+        }
+      } finally {
+        await closePdfDocument(proxy);
       }
-      await proxy.cleanup();
-      setPages(rendered);
-      const extracted = await extractPdfText(f);
-      setTexts(extracted.map((p) => p.text));
-      setProgress(null);
     } catch (e) {
-      setProgress(null);
-      setError(e instanceof Error ? e.message : "Could not open this PDF");
+      if (!ctrl.signal.aborted) {
+        setProgress(null);
+        setError(e instanceof Error ? e.message : "Could not open this PDF");
+      }
     }
   };
 
+  const loadFile = (f: File) => renderDocument(f, zoom, true);
+
   useEffect(() => {
     if (!id) return;
+    if (id === "staged") {
+      const staged = consumeStagedPreviewFile();
+      if (staged) void loadFile(staged);
+      else setError("Preview session expired. Open the PDF from your library below.");
+      return;
+    }
     void getFile(id).then((sf) => {
       if (sf) void loadFile(storedFileToFile(sf));
       else setError("Saved document could not be found in your library.");
@@ -84,23 +119,24 @@ function ViewerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  useEffect(() => {
+    return () => jobAbortRef.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onBack = (ev: Event) => {
+      ev.preventDefault();
+      setFullscreen(false);
+    };
+    window.addEventListener("indus-back", onBack);
+    return () => window.removeEventListener("indus-back", onBack);
+  }, [fullscreen]);
+
   const rerenderZoom = async (nextZoom: number) => {
     if (!file) return;
     setZoom(nextZoom);
-    setProgress(10);
-    try {
-      const proxy = await openPdfDocument(file);
-      const rendered: RenderedPage[] = [];
-      for (let i = 1; i <= proxy.numPages; i++) {
-        rendered.push(await renderSinglePage(proxy, i, nextZoom, "image/png"));
-        setProgress(Math.round((i / proxy.numPages) * 100));
-      }
-      await proxy.cleanup();
-      setPages(rendered);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Zoom failed");
-    }
-    setProgress(null);
+    await renderDocument(file, nextZoom, false);
   };
 
   const matchedPages = useMemo(() => {
@@ -115,12 +151,7 @@ function ViewerPage() {
 
   const downloadCurrent = () => {
     if (!file) return;
-    const u = URL.createObjectURL(file);
-    const a = document.createElement("a");
-    a.href = u;
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(u), 2000);
+    void exportBlobToDevice(file, file.name);
   };
 
   const visiblePages =

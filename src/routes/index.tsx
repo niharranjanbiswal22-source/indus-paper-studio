@@ -76,7 +76,8 @@ function Index() {
   useEffect(() => {
     navigator.storage
       ?.estimate?.()
-      .then((e) => setEst({ used: e.usage ?? 0, quota: e.quota ?? 0 }));
+      .then((e) => setEst({ used: e.usage ?? 0, quota: e.quota ?? 0 }))
+      .catch(() => {});
   }, [files]);
 
   const libSize = (files ?? []).reduce((a, f) => a + f.size, 0);
@@ -87,7 +88,7 @@ function Index() {
 
   return (
     <div className="min-h-screen bg-backdrop sm:py-8">
-      <div className="mx-auto min-h-screen max-w-lg bg-card px-5 pb-10 pt-5 sm:min-h-0 sm:rounded-[2.5rem] sm:shadow-glow">
+      <div className="mx-auto min-h-screen max-w-lg bg-card px-5 pb-safe pt-[max(1.25rem,var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] sm:min-h-0 sm:rounded-[2.5rem] sm:pt-5 sm:shadow-glow">
         <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
           <Link
             to="/auth"

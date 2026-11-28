@@ -75,8 +75,9 @@ function SignPage() {
     setProgress(10);
     try {
       const rendered = await renderPdfPages(f, {
-        scale: 1.2,
-        format: "image/png",
+        scale: 1.15,
+        format: "image/jpeg",
+        quality: 0.86,
         onProgress: (d, t) => setProgress(Math.round((d / t) * 100)),
       });
       setPages(rendered);

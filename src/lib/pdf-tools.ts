@@ -1,7 +1,10 @@
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont } from "@cantoo/pdf-lib";
-import { openPdfDocument, renderSinglePage } from "./pdf-render";
+import { closePdfDocument, openPdfDocument, renderSinglePage } from "./pdf-render";
 import { saveFile, type FileSource } from "./file-store";
 import { loadSettings } from "./settings-store";
+import { exportBlobToDevice, sanitizeFilename, shareDeviceFile, yieldToMain } from "./device-files";
+
+export { sanitizeFilename };
 
 export const PAGE_SIZES = {
   A4: [595.28, 841.89],
@@ -44,6 +47,8 @@ function hexToRgb(hex: string) {
   return rgb(Number.isFinite(r) ? r : 1, Number.isFinite(g) ? g : 1, Number.isFinite(b) ? b : 1);
 }
 
+const MAX_IMAGE_EDGE = 2200;
+
 /** Apply canvas edits (rotation, flip, brightness, contrast, document filters) and encode to JPEG. */
 export async function processImageToJpeg(
   file: File | Blob,
@@ -54,14 +59,22 @@ export async function processImageToJpeg(
   const bmp = await createImageBitmap(file);
   const rot = edits?.rotation ?? 0;
   const swap = rot === 90 || rot === 270;
-  const w = swap ? bmp.height : bmp.width;
-  const h = swap ? bmp.width : bmp.height;
+  const rawW = swap ? bmp.height : bmp.width;
+  const rawH = swap ? bmp.width : bmp.height;
+  const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(1, rawW, rawH));
+  const w = Math.max(1, Math.round(rawW * scale));
+  const h = Math.max(1, Math.round(rawH * scale));
+  const drawW = Math.max(1, Math.round(bmp.width * scale));
+  const drawH = Math.max(1, Math.round(bmp.height * scale));
 
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
   const ctx = c.getContext("2d");
-  if (!ctx) throw new Error("Canvas 2D context is unavailable");
+  if (!ctx) {
+    bmp.close();
+    throw new Error("Canvas 2D context is unavailable");
+  }
 
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, w, h);
@@ -84,8 +97,9 @@ export async function processImageToJpeg(
     ctx.filter = cssFilters.join(" ");
   }
 
-  ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+  ctx.drawImage(bmp, -drawW / 2, -drawH / 2, drawW, drawH);
   ctx.restore();
+  bmp.close();
 
   if (filter === "bw") {
     const imgData = ctx.getImageData(0, 0, w, h);
@@ -107,7 +121,8 @@ export async function processImageToJpeg(
       quality,
     ),
   );
-  bmp.close();
+  c.width = 0;
+  c.height = 0;
   return { bytes: new Uint8Array(await blob.arrayBuffer()), w, h };
 }
 
@@ -166,6 +181,7 @@ export async function imagesToPdfAdvanced(
     const img = await processImageToJpeg(item.file, opts.quality, item.edits, bg);
     const emb = await doc.embedJpg(img.bytes);
     encoded.push({ emb, w: img.w, h: img.h });
+    await yieldToMain();
   }
 
   if (perPage === 1) {
@@ -250,23 +266,6 @@ async function readBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
 }
 
 export const MAX_CLIENT_FILE_BYTES = 150 * 1024 * 1024; // 150 MB browser safety limit
-
-/** Strip path separators, traversal segments, and control chars from filenames. */
-export function sanitizeFilename(raw: string, fallback = "indus-document.pdf"): string {
-  const noCtrl = Array.from(raw)
-    .filter((ch) => {
-      const code = ch.charCodeAt(0);
-      return code >= 32 && code !== 127;
-    })
-    .join("");
-  const cleaned = noCtrl
-    .replace(/\.{2,}/g, "")
-    .replace(/[/\\]+/g, "-")
-    .replace(/[<>:"|?*]/g, "-")
-    .trim()
-    .replace(/^[.-]+/, "");
-  return cleaned.slice(0, 180) || fallback;
-}
 
 export async function loadPdfDoc(file: File | Blob, password?: string): Promise<PDFDocument> {
   if (file.size === 0) {
@@ -542,9 +541,10 @@ export async function compressPdf(
       });
       page.cleanup();
       onProgress?.(i, total);
+      await yieldToMain();
     }
   } finally {
-    await pdfProxy.cleanup();
+    await closePdfDocument(pdfProxy);
   }
 
   if (opts.stripMetadata) {
@@ -861,6 +861,8 @@ export async function redactPdfPages(
           0.92,
         ),
       );
+      c.width = 0;
+      c.height = 0;
       const emb = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
       const outPage = out.addPage([baseViewport.width, baseViewport.height]);
       outPage.drawImage(emb, {
@@ -871,9 +873,10 @@ export async function redactPdfPages(
       });
       page.cleanup();
       onProgress?.(i, total);
+      await yieldToMain();
     }
   } finally {
-    await pdfProxy.cleanup();
+    await closePdfDocument(pdfProxy);
   }
   out.setProducer("Indus PDF");
   return out.save();
@@ -890,7 +893,7 @@ export async function zipEntries(
   return zip.generateAsync({ type: "blob" });
 }
 
-/** Downloads the file and optionally keeps a copy in the on-device library. */
+/** Downloads/exports the file and optionally keeps a copy in the on-device library. */
 export function download(
   bytes: Uint8Array | Blob,
   name: string,
@@ -905,24 +908,11 @@ export function download(
   if (shouldSave) {
     void saveFile(blob, safeName, opts?.source ?? "created");
   }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = safeName;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2500);
+  void exportBlobToDevice(blob, safeName);
 }
 
 export async function shareBlobFile(blob: Blob, name: string): Promise<boolean> {
-  const safeName = sanitizeFilename(name);
-  if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-    const file = new File([blob], safeName, { type: blob.type || "application/pdf" });
-    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: safeName });
-      return true;
-    }
-  }
-  return false;
+  return shareDeviceFile(blob, name);
 }
 
 export const fmtSize = (n: number): string => {

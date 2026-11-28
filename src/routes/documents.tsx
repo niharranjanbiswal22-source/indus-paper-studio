@@ -12,6 +12,8 @@ import {
   Star,
   Download,
   Trash2,
+  Check,
+  X,
 } from "lucide-react";
 import { FileRow, KindBadge } from "@/components/file-row";
 import { useFiles } from "@/hooks/use-files";
@@ -24,7 +26,9 @@ import {
   toggleFavorite,
   type Kind,
 } from "@/lib/file-store";
-import { fmtSize } from "@/lib/pdf-tools";
+import { fmtSize, shareBlobFile } from "@/lib/pdf-tools";
+import { exportBlobToDevice } from "@/lib/device-files";
+import { isNativeCapacitor } from "@/lib/firebase";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/documents")({
@@ -66,6 +70,10 @@ function DocumentsPage() {
   const [sort, setSort] = useState<keyof typeof sorts>("date");
   const [searching, setSearching] = useState(q !== "");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmFolderDel, setConfirmFolderDel] = useState<string | null>(null);
 
   const list = useMemo(() => {
     const l = (files ?? []).filter((f) => {
@@ -88,17 +96,19 @@ function DocumentsPage() {
     );
   }, [files, filter, activeFolder, sort, q]);
 
-  const addFolder = async () => {
-    const name = window.prompt("New folder name:");
-    if (!name?.trim()) return;
-    await createFolder(name.trim());
+  const commitNewFolder = async () => {
+    const trimmed = newFolderName.trim();
+    if (!trimmed) return;
+    await createFolder(trimmed);
+    setNewFolderName("");
+    setCreatingFolder(false);
     reload();
-    toast.success(`Folder "${name.trim()}" created`);
+    toast.success(`Folder "${trimmed}" created`);
   };
 
   return (
     <div className="min-h-screen bg-backdrop sm:py-8">
-      <div className="mx-auto min-h-screen max-w-lg bg-card px-5 pb-10 pt-6 sm:min-h-0 sm:rounded-[2.5rem] sm:shadow-glow">
+      <div className="mx-auto min-h-screen max-w-lg bg-card px-5 pb-safe pt-[max(1.25rem,var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] sm:min-h-0 sm:rounded-[2.5rem] sm:pt-6 sm:shadow-glow">
         <header className="grid grid-cols-[2.5rem_1fr_auto] items-center gap-2">
           <Link
             to="/"
@@ -167,7 +177,7 @@ function DocumentsPage() {
         <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           <button
             type="button"
-            onClick={addFolder}
+            onClick={() => setCreatingFolder((c) => !c)}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-dashed px-3 py-1.5 text-xs font-medium text-primary hover:bg-accent/50"
           >
             <FolderPlus className="h-3.5 w-3.5" /> New Folder
@@ -175,7 +185,10 @@ function DocumentsPage() {
           {activeFolder && (
             <button
               type="button"
-              onClick={() => setActiveFolder(null)}
+              onClick={() => {
+                setActiveFolder(null);
+                setConfirmFolderDel(null);
+              }}
               className="shrink-0 rounded-xl bg-muted px-3 py-1.5 text-xs font-medium"
             >
               All Folders ×
@@ -185,7 +198,10 @@ function DocumentsPage() {
             <div key={fld.name} className="inline-flex shrink-0 items-center">
               <button
                 type="button"
-                onClick={() => setActiveFolder((prev) => (prev === fld.name ? null : fld.name))}
+                onClick={() => {
+                  setConfirmFolderDel(null);
+                  setActiveFolder((prev) => (prev === fld.name ? null : fld.name));
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
                   activeFolder === fld.name
                     ? "border-primary bg-accent text-accent-foreground"
@@ -198,26 +214,62 @@ function DocumentsPage() {
               {activeFolder === fld.name && (
                 <button
                   type="button"
-                  title="Delete folder"
+                  title={
+                    confirmFolderDel === fld.name ? "Tap again to delete folder" : "Delete folder"
+                  }
                   onClick={async () => {
-                    if (
-                      confirm(
-                        `Delete folder "${fld.name}"? Files inside will remain in your library.`,
-                      )
-                    ) {
-                      await deleteFolder(fld.name);
-                      setActiveFolder(null);
-                      reload();
+                    if (confirmFolderDel !== fld.name) {
+                      setConfirmFolderDel(fld.name);
+                      toast.info(`Tap × again to delete folder "${fld.name}"`);
+                      return;
                     }
+                    await deleteFolder(fld.name);
+                    setConfirmFolderDel(null);
+                    setActiveFolder(null);
+                    reload();
+                    toast.success("Folder deleted");
                   }}
-                  className="ml-1 rounded-lg p-1 text-destructive hover:bg-muted"
+                  className={`ml-1 rounded-lg px-1.5 py-1 text-xs font-bold hover:bg-muted ${
+                    confirmFolderDel === fld.name
+                      ? "bg-destructive text-destructive-foreground"
+                      : "text-destructive"
+                  }`}
                 >
-                  ×
+                  {confirmFolderDel === fld.name ? "Delete?" : "×"}
                 </button>
               )}
             </div>
           ))}
         </div>
+
+        {creatingFolder && (
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void commitNewFolder()}
+              placeholder="Folder name..."
+              autoFocus
+              className="min-w-0 flex-1 rounded-xl border bg-background px-3 py-1.5 text-xs text-foreground"
+            />
+            <button
+              type="button"
+              onClick={() => void commitNewFolder()}
+              aria-label="Create folder"
+              className="rounded-xl bg-primary p-1.5 text-primary-foreground"
+            >
+              <Check className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatingFolder(false)}
+              aria-label="Cancel folder"
+              className="rounded-xl border p-1.5 hover:bg-muted"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         <div className="mt-4 flex items-center justify-between">
           <span className="text-xs font-medium text-muted-foreground">{list.length} Files</span>
@@ -274,11 +326,9 @@ function DocumentsPage() {
                 folders={folders}
                 onChanged={reload}
                 onDelete={async () => {
-                  if (confirm(`Delete ${f.name}?`)) {
-                    await deleteFile(f.id);
-                    reload();
-                    toast.success("File deleted");
-                  }
+                  await deleteFile(f.id);
+                  reload();
+                  toast.success("File deleted");
                 }}
               />
             ))}
@@ -296,9 +346,12 @@ function DocumentsPage() {
                     type="button"
                     onClick={() => {
                       if (isPdf) void appNav({ to: "/view", search: { id: f.id } });
-                      else {
+                      else if (isNativeCapacitor()) {
+                        void shareBlobFile(f.blob, f.name).catch(() => {});
+                      } else {
                         const u = URL.createObjectURL(f.blob);
                         window.open(u, "_blank", "noopener,noreferrer");
+                        setTimeout(() => URL.revokeObjectURL(u), 60000);
                       }
                     }}
                     className="flex flex-col items-center gap-2 text-center"
@@ -324,14 +377,7 @@ function DocumentsPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        const u = URL.createObjectURL(f.blob);
-                        const a = document.createElement("a");
-                        a.href = u;
-                        a.download = f.name;
-                        a.click();
-                        setTimeout(() => URL.revokeObjectURL(u), 2000);
-                      }}
+                      onClick={() => void exportBlobToDevice(f.blob, f.name)}
                       className="rounded-lg p-1 hover:bg-muted"
                     >
                       <Download className="h-3.5 w-3.5" />
@@ -339,12 +385,21 @@ function DocumentsPage() {
                     <button
                       type="button"
                       onClick={async () => {
-                        if (confirm(`Delete ${f.name}?`)) {
-                          await deleteFile(f.id);
-                          reload();
+                        if (confirmDeleteId !== f.id) {
+                          setConfirmDeleteId(f.id);
+                          toast.info(`Tap delete again to remove ${f.name}`);
+                          return;
                         }
+                        setConfirmDeleteId(null);
+                        await deleteFile(f.id);
+                        reload();
+                        toast.success("File deleted");
                       }}
-                      className="rounded-lg p-1 text-destructive hover:bg-muted"
+                      className={`rounded-lg p-1 hover:bg-muted ${
+                        confirmDeleteId === f.id
+                          ? "bg-destructive text-destructive-foreground"
+                          : "text-destructive"
+                      }`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

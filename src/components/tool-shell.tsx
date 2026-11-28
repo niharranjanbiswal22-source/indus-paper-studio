@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Upload,
@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { fmtSize, shareBlobFile } from "@/lib/pdf-tools";
+import { exportBlobToDevice, stagePreviewFile } from "@/lib/device-files";
+import { isNativeCapacitor } from "@/lib/firebase";
 import { useFiles } from "@/hooks/use-files";
 import { kindOf, storedFileToFile, type StoredFile } from "@/lib/file-store";
 import { useSettings } from "@/lib/settings-store";
@@ -79,7 +81,7 @@ export function ToolShell({
 }) {
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b bg-background/95 pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))]">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-3.5">
           <Logo />
           <div className="flex items-center gap-2">
@@ -121,7 +123,7 @@ export function ToolShell({
         <p className="mt-1 text-sm text-muted-foreground sm:text-base">{subtitle}</p>
         <div className="mt-7 space-y-6">{children}</div>
       </main>
-      <footer className="border-t py-6 text-center text-xs text-muted-foreground">
+      <footer className="border-t py-6 pb-safe text-center text-xs text-muted-foreground">
         <p>INDUS PDF · 100% Private On-Device Processing · Developed by Nihar Ranjan Biswal</p>
         <p className="mt-1 flex justify-center gap-3">
           <Link to="/privacy" className="hover:text-foreground hover:underline">
@@ -346,6 +348,7 @@ export function ResultCard({
   isPdf?: boolean;
   onReset?: () => void;
 }) {
+  const nav = useNavigate();
   const size = bytes instanceof Blob ? bytes.size : bytes.length;
   const blob =
     bytes instanceof Blob
@@ -355,15 +358,19 @@ export function ResultCard({
         });
 
   const redownload = () => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    void exportBlobToDevice(blob, fileName);
   };
 
-  const openPreview = () => {
+  const openPreview = async () => {
+    if (isPdf) {
+      stagePreviewFile(blob, fileName);
+      void nav({ to: "/view", search: { id: "staged" } });
+      return;
+    }
+    if (isNativeCapacitor()) {
+      await shareBlobFile(blob, fileName).catch(() => {});
+      return;
+    }
     const url = URL.createObjectURL(blob);
     window.open(url, "_blank", "noopener,noreferrer");
     setTimeout(() => URL.revokeObjectURL(url), 60000);

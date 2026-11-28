@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   RotateCw,
   FlipHorizontal2,
@@ -63,9 +63,11 @@ function ImagesToPdfPage() {
     null,
   );
 
+  const urlsRef = useRef<string[]>([]);
+
   useEffect(() => {
-    return () => items.forEach((it) => URL.revokeObjectURL(it.url));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const urls = urlsRef.current;
+    return () => urls.forEach((u) => URL.revokeObjectURL(u));
   }, []);
 
   const add = (files: File[]) => {
@@ -74,12 +76,16 @@ function ImagesToPdfPage() {
     );
     setMsg(imgs.length < files.length ? { error: "Some non-image files were skipped." } : {});
     setOutput(null);
-    const added: ItemState[] = imgs.map((file) => ({
-      id: crypto.randomUUID(),
-      file,
-      url: URL.createObjectURL(file),
-      edits: { rotation: 0, flipH: false, brightness: 0, contrast: 0, filter: "none" },
-    }));
+    const added: ItemState[] = imgs.map((file) => {
+      const url = URL.createObjectURL(file);
+      urlsRef.current.push(url);
+      return {
+        id: crypto.randomUUID(),
+        file,
+        url,
+        edits: { rotation: 0, flipH: false, brightness: 0, contrast: 0, filter: "none" },
+      };
+    });
     setItems((prev) => [...prev, ...added]);
     if (!selectedId && added[0]) setSelectedId(added[0].id);
   };
