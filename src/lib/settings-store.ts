@@ -64,8 +64,17 @@ export function useSettings() {
 
   useEffect(() => {
     const current = loadSettings();
-    setSettings(current);
     applyTheme(current.theme);
+    if (
+      current.theme !== DEFAULT_SETTINGS.theme ||
+      current.userName !== DEFAULT_SETTINGS.userName ||
+      current.defaultPageSize !== DEFAULT_SETTINGS.defaultPageSize ||
+      current.defaultQuality !== DEFAULT_SETTINGS.defaultQuality ||
+      current.defaultMargin !== DEFAULT_SETTINGS.defaultMargin ||
+      current.autoSaveToLibrary !== DEFAULT_SETTINGS.autoSaveToLibrary
+    ) {
+      setSettings(current);
+    }
     const onChange = () => {
       const updated = loadSettings();
       setSettings(updated);

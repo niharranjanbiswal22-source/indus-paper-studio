@@ -26,8 +26,20 @@ const STORE = "files";
 const FOLDERS_STORE = "folders";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+let cachedFiles: StoredFile[] | null = null;
+let cachedFolders: StoredFolder[] | null = null;
+
+export function getCachedFiles(): StoredFile[] | null {
+  return cachedFiles;
+}
+
+export function getCachedFolders(): StoredFolder[] | null {
+  return cachedFolders;
+}
 
 function emitFilesChanged() {
+  cachedFiles = null;
+  cachedFolders = null;
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("indus-files"));
   }
@@ -82,8 +94,10 @@ async function tx<T>(
 }
 
 export const listFiles = async (): Promise<StoredFile[]> => {
+  if (cachedFiles) return cachedFiles;
   const items = await tx<StoredFile[]>(STORE, "readonly", (s) => s.getAll());
-  return items.sort((a, b) => b.created - a.created);
+  cachedFiles = items.sort((a, b) => b.created - a.created);
+  return cachedFiles;
 };
 
 export const getFile = async (id: string): Promise<StoredFile | undefined> =>
@@ -161,8 +175,10 @@ export async function moveFileToFolder(
 }
 
 export async function listFolders(): Promise<StoredFolder[]> {
+  if (cachedFolders) return cachedFolders;
   const items = await tx<StoredFolder[]>(FOLDERS_STORE, "readonly", (s) => s.getAll());
-  return items.sort((a, b) => a.name.localeCompare(b.name));
+  cachedFolders = items.sort((a, b) => a.name.localeCompare(b.name));
+  return cachedFolders;
 }
 
 export async function createFolder(name: string): Promise<StoredFolder> {

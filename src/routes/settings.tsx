@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { Sun, Moon, Monitor, Trash2, RotateCcw, ShieldCheck, LogIn, LogOut } from "lucide-react";
 import { ToolShell } from "@/components/tool-shell";
 import {
@@ -10,8 +11,10 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useFiles } from "@/hooks/use-files";
 import { clearAllFiles } from "@/lib/file-store";
-import { fmtSize, PAGE_SIZES } from "@/lib/pdf-tools";
+import { fmtSize } from "@/lib/device-files";
 import { toast } from "sonner";
+
+const PAGE_SIZE_OPTIONS: DefaultPageSize[] = ["A4", "A3", "A5", "Letter", "Legal", "Auto"];
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -30,6 +33,7 @@ function SettingsPage() {
   const { settings, update, reset } = useSettings();
   const { user, signOutUser } = useAuth();
   const { files, reload } = useFiles();
+  const [confirmClear, setConfirmClear] = useState(false);
   const totalBytes = (files ?? []).reduce((a, f) => a + f.size, 0);
 
   const themes: Array<{ id: ThemeMode; label: string; icon: typeof Sun }> = [
@@ -63,7 +67,7 @@ function SettingsPage() {
               search={{ mode: "login" }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-soft"
             >
-              <LogIn className="h-3.5 w-3.5" /> Sign In / Google
+              <LogIn className="h-3.5 w-3.5" /> Sign In
             </Link>
           )}
         </div>
@@ -129,7 +133,7 @@ function SettingsPage() {
               onChange={(e) => update({ defaultPageSize: e.target.value as DefaultPageSize })}
               className="mt-1 w-full rounded-xl border bg-background px-3 py-2 text-sm text-foreground"
             >
-              {[...Object.keys(PAGE_SIZES), "Auto"].map((s) => (
+              {PAGE_SIZE_OPTIONS.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
@@ -183,19 +187,37 @@ function SettingsPage() {
               {files?.length ?? 0} documents stored locally ({fmtSize(totalBytes)})
             </p>
           </div>
-          <button
-            type="button"
-            onClick={async () => {
-              if (confirm("Delete all files in your On-Device Library? This cannot be undone.")) {
-                await clearAllFiles();
-                reload();
-                toast.success("On-device library cleared");
-              }
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/15"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Clear Library
-          </button>
+          {!confirmClear ? (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/15"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Clear Library
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  await clearAllFiles();
+                  reload();
+                  setConfirmClear(false);
+                  toast.success("On-device library cleared");
+                }}
+                className="rounded-xl bg-destructive px-3 py-1.5 text-xs font-semibold text-destructive-foreground"
+              >
+                Confirm Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="rounded-xl border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between border-t pt-4">
@@ -216,8 +238,9 @@ function SettingsPage() {
       <section className="rounded-3xl border bg-card p-5 shadow-soft">
         <div className="flex items-center gap-4">
           <img
-            src="/app-icon.jpg"
+            src="/icon-192.png"
             alt="INDUS PDF App Icon"
+            decoding="async"
             className="h-20 w-20 rounded-2xl object-cover shadow-soft ring-1 ring-border"
           />
           <div>

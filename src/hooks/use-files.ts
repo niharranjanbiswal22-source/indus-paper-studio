@@ -1,13 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listFiles, listFolders, type StoredFile, type StoredFolder } from "@/lib/file-store";
+import {
+  getCachedFiles,
+  getCachedFolders,
+  listFiles,
+  listFolders,
+  type StoredFile,
+  type StoredFolder,
+} from "@/lib/file-store";
 
 export function useFiles() {
-  const [files, setFiles] = useState<StoredFile[] | null>(null);
-  const [folders, setFolders] = useState<StoredFolder[]>([]);
+  const [files, setFiles] = useState<StoredFile[] | null>(() => getCachedFiles());
+  const [folders, setFolders] = useState<StoredFolder[]>(() => getCachedFolders() ?? []);
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const reload = useCallback(() => {
+    const cachedF = getCachedFiles();
+    const cachedD = getCachedFolders();
+    if (cachedF && cachedD) {
+      setFiles(cachedF);
+      setFolders(cachedD);
+      return;
+    }
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       Promise.all([listFiles().catch(() => []), listFolders().catch(() => [])]).then(
@@ -17,7 +31,7 @@ export function useFiles() {
           setFolders(nextFolders);
         },
       );
-    }, 20);
+    }, 10);
   }, []);
 
   useEffect(() => {

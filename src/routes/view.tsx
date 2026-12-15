@@ -81,12 +81,10 @@ function ViewerPage() {
           const pageImg = await renderSinglePage(proxy, i, targetZoom, "image/jpeg", 0.88);
           if (ctrl.signal.aborted) return;
           rendered.push(pageImg);
-          setPages([...rendered]);
-          if (i === 1 && total > 1) {
-            setProgress(Math.round((1 / total) * 90));
-          } else {
-            setProgress(i < total ? Math.round((i / total) * 90) : null);
+          if (i === 1 || i % 3 === 0 || i === total) {
+            setPages([...rendered]);
           }
+          setProgress(i < total ? Math.round((i / total) * 90) : null);
           await yieldToMain();
         }
         setProgress(null);
@@ -301,6 +299,8 @@ function ViewerPage() {
                   <img
                     src={p.dataUrl}
                     alt={`Thumb ${p.pageNumber}`}
+                    loading="lazy"
+                    decoding="async"
                     className="h-20 w-14 object-contain bg-white"
                   />
                   <span className="block text-center text-[10px] font-semibold">
@@ -322,6 +322,8 @@ function ViewerPage() {
                 <img
                   src={p.dataUrl}
                   alt={`Page ${p.pageNumber}`}
+                  loading="lazy"
+                  decoding="async"
                   className="mx-auto block max-w-full"
                 />
                 <div className="border-t bg-card px-4 py-1.5 text-center text-xs text-muted-foreground">

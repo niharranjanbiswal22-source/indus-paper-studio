@@ -16,8 +16,7 @@ import {
   FileText,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { fmtSize, shareBlobFile } from "@/lib/pdf-tools";
-import { exportBlobToDevice, stagePreviewFile } from "@/lib/device-files";
+import { exportBlobToDevice, fmtSize, shareBlobFile, stagePreviewFile } from "@/lib/device-files";
 import { isNativeCapacitor } from "@/lib/firebase";
 import { useFiles } from "@/hooks/use-files";
 import { kindOf, storedFileToFile, type StoredFile } from "@/lib/file-store";
@@ -35,8 +34,9 @@ export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   return (
     <Link to="/" className="flex items-center gap-2.5 group">
       <img
-        src="/app-icon.jpg"
+        src="/icon-192.png"
         alt="INDUS PDF icon"
+        decoding="async"
         className={`${iconCls} object-cover shadow-soft ring-1 ring-border transition-transform group-hover:scale-105`}
       />
       <span className={`font-display ${textCls} font-extrabold tracking-tight text-foreground`}>

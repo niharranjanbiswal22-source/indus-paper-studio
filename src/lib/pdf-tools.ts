@@ -1,10 +1,24 @@
-import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont } from "@cantoo/pdf-lib";
+import type { PDFFont, PDFDocument as PDFDocumentType } from "@cantoo/pdf-lib";
 import { closePdfDocument, openPdfDocument, renderSinglePage } from "./pdf-render";
 import { saveFile, type FileSource } from "./file-store";
 import { loadSettings } from "./settings-store";
-import { exportBlobToDevice, sanitizeFilename, shareDeviceFile, yieldToMain } from "./device-files";
+import {
+  exportBlobToDevice,
+  fmtSize,
+  sanitizeFilename,
+  shareBlobFile,
+  yieldToMain,
+} from "./device-files";
 
-export { sanitizeFilename };
+export { fmtSize, sanitizeFilename, shareBlobFile };
+
+let pdfLibPromise: Promise<typeof import("@cantoo/pdf-lib")> | null = null;
+function getPdfLib() {
+  if (!pdfLibPromise) {
+    pdfLibPromise = import("@cantoo/pdf-lib");
+  }
+  return pdfLibPromise;
+}
 
 export const PAGE_SIZES = {
   A4: [595.28, 841.89],
@@ -31,7 +45,7 @@ export interface AdvancedImageItem {
   edits?: ImageEditOptions;
 }
 
-function hexToRgb(hex: string) {
+function hexToRgbParts(hex: string) {
   const clean = hex.replace("#", "").trim();
   const full =
     clean.length === 3
@@ -44,7 +58,11 @@ function hexToRgb(hex: string) {
   const r = ((num >> 16) & 255) / 255;
   const g = ((num >> 8) & 255) / 255;
   const b = (num & 255) / 255;
-  return rgb(Number.isFinite(r) ? r : 1, Number.isFinite(g) ? g : 1, Number.isFinite(b) ? b : 1);
+  return {
+    r: Number.isFinite(r) ? r : 1,
+    g: Number.isFinite(g) ? g : 1,
+    b: Number.isFinite(b) ? b : 1,
+  };
 }
 
 const MAX_IMAGE_EDGE = 2200;
@@ -166,14 +184,16 @@ export async function imagesToPdfAdvanced(
   },
 ): Promise<Uint8Array> {
   if (items.length === 0) throw new Error("Add at least one image");
+  const { PDFDocument, rgb } = await getPdfLib();
   const doc = await PDFDocument.create();
   const perPage = opts.imagesPerPage ?? 1;
   const fitMode = opts.fitMode ?? "fit";
   const bg = opts.background ?? "#ffffff";
-  const bgPdfColor = hexToRgb(bg);
+  const bgParts = hexToRgbParts(bg);
+  const bgPdfColor = rgb(bgParts.r, bgParts.g, bgParts.b);
 
   const encoded: Array<{
-    emb: Awaited<ReturnType<PDFDocument["embedJpg"]>>;
+    emb: Awaited<ReturnType<PDFDocumentType["embedJpg"]>>;
     w: number;
     h: number;
   }> = [];
@@ -267,7 +287,7 @@ async function readBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
 
 export const MAX_CLIENT_FILE_BYTES = 150 * 1024 * 1024; // 150 MB browser safety limit
 
-export async function loadPdfDoc(file: File | Blob, password?: string): Promise<PDFDocument> {
+export async function loadPdfDoc(file: File | Blob, password?: string): Promise<PDFDocumentType> {
   if (file.size === 0) {
     throw new Error(`${file instanceof File ? file.name : "File"} is empty (0 bytes)`);
   }
@@ -276,6 +296,7 @@ export async function loadPdfDoc(file: File | Blob, password?: string): Promise<
       `${file instanceof File ? file.name : "File"} exceeds the 150 MB browser memory limit.`,
     );
   }
+  const { PDFDocument } = await getPdfLib();
   const bytes = await readBlobArrayBuffer(file);
   try {
     return await PDFDocument.load(bytes, password ? { password } : undefined);
@@ -300,6 +321,7 @@ export async function mergePdfs(
   items: Array<{ file: File; password?: string } | File>,
 ): Promise<Uint8Array> {
   if (items.length < 2) throw new Error("Select at least 2 PDF files to merge");
+  const { PDFDocument } = await getPdfLib();
   const out = await PDFDocument.create();
   for (const item of items) {
     const file = item instanceof File ? item : item.file;
@@ -332,6 +354,7 @@ export function parseRanges(input: string, total: number): number[][] {
 }
 
 export async function extractPages(file: File, groups: number[][]): Promise<Uint8Array[]> {
+  const { PDFDocument } = await getPdfLib();
   const src = await loadPdfDoc(file);
   const outs: Uint8Array[] = [];
   for (const g of groups) {
@@ -345,6 +368,7 @@ export async function extractPages(file: File, groups: number[][]): Promise<Uint
 }
 
 export async function rotatePdf(file: File, angle: number): Promise<Uint8Array> {
+  const { degrees } = await getPdfLib();
   const d = await loadPdfDoc(file);
   d.getPages().forEach((p) => p.setRotation(degrees((p.getRotation().angle + angle + 360) % 360)));
   return d.save();
@@ -356,6 +380,7 @@ export type PageOp =
 
 export async function organizePdfPages(file: File, ops: PageOp[]): Promise<Uint8Array> {
   if (ops.length === 0) throw new Error("Keep at least one page in the document");
+  const { PDFDocument, degrees } = await getPdfLib();
   const src = await loadPdfDoc(file);
   const out = await PDFDocument.create();
   const firstPage = src.getPage(0);
@@ -395,6 +420,7 @@ export async function textToPdf(
     throw new Error("Enter some text to convert to PDF");
   }
 
+  const { PDFDocument, StandardFonts, rgb } = await getPdfLib();
   const doc = await PDFDocument.create();
   const fontKey =
     opts.fontName === "TimesRoman"
@@ -520,6 +546,7 @@ export async function compressPdf(
 ): Promise<CompressResult> {
   const start = performance.now();
   const originalSize = file.size;
+  const { PDFDocument } = await getPdfLib();
   const pdfProxy = await openPdfDocument(file);
   const total = pdfProxy.numPages;
   const out = await PDFDocument.create();
@@ -582,9 +609,11 @@ export async function addWatermark(
   },
 ): Promise<Uint8Array> {
   if (!opts.text.trim()) throw new Error("Enter watermark text");
+  const { StandardFonts, degrees, rgb } = await getPdfLib();
   const doc = await loadPdfDoc(file);
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
-  const color = hexToRgb(opts.colorHex);
+  const colorParts = hexToRgbParts(opts.colorHex);
+  const color = rgb(colorParts.r, colorParts.g, colorParts.b);
 
   for (const page of doc.getPages()) {
     const { width, height } = page.getSize();
@@ -624,6 +653,7 @@ export async function addPageNumbersAndHeaders(
     startFrom?: number;
   },
 ): Promise<Uint8Array> {
+  const { StandardFonts, rgb } = await getPdfLib();
   const doc = await loadPdfDoc(file);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const pages = doc.getPages();
@@ -684,6 +714,7 @@ export interface SignaturePlacement {
 
 export async function signPdf(file: File, placements: SignaturePlacement[]): Promise<Uint8Array> {
   if (placements.length === 0) throw new Error("Place at least one signature on the document");
+  const { StandardFonts, rgb } = await getPdfLib();
   const doc = await loadPdfDoc(file);
   const font = await doc.embedFont(StandardFonts.Helvetica);
 
@@ -743,6 +774,7 @@ export async function protectPdf(
 
 export async function unlockPdf(file: File, password: string): Promise<Uint8Array> {
   if (!password) throw new Error("Enter the current PDF password");
+  const { PDFDocument } = await getPdfLib();
   const src = await loadPdfDoc(file, password);
   const out = await PDFDocument.create();
   const pages = await out.copyPages(src, src.getPageIndices());
@@ -784,6 +816,7 @@ export async function updatePdfMetadata(
   meta: { title?: string; author?: string; subject?: string; keywords?: string },
   clearAll = false,
 ): Promise<Uint8Array> {
+  const { StandardFonts, rgb } = await getPdfLib();
   const doc = await loadPdfDoc(file);
   if (clearAll) {
     doc.setTitle("");
@@ -827,6 +860,7 @@ export async function redactPdfPages(
   onProgress?: (done: number, total: number) => void,
 ): Promise<Uint8Array> {
   if (boxes.length === 0) throw new Error("Draw at least one redaction box");
+  const { PDFDocument } = await getPdfLib();
   const pdfProxy = await openPdfDocument(file);
   const total = pdfProxy.numPages;
   const out = await PDFDocument.create();
@@ -910,13 +944,3 @@ export function download(
   }
   void exportBlobToDevice(blob, safeName);
 }
-
-export async function shareBlobFile(blob: Blob, name: string): Promise<boolean> {
-  return shareDeviceFile(blob, name);
-}
-
-export const fmtSize = (n: number): string => {
-  if (n <= 0) return "0 KB";
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(n / 1000))} KB`;
-};

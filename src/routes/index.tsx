@@ -24,7 +24,7 @@ import { Logo, ThemeToggleButton } from "@/components/tool-shell";
 import { FileRow } from "@/components/file-row";
 import { useFiles } from "@/hooks/use-files";
 import { saveFile } from "@/lib/file-store";
-import { fmtSize } from "@/lib/pdf-tools";
+import { fmtSize } from "@/lib/device-files";
 import { getInitials, useSettings } from "@/lib/settings-store";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";

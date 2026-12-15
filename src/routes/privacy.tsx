@@ -99,9 +99,13 @@ function PrivacyPage() {
         </section>
 
         <section className="space-y-1 border-t pt-4 text-xs text-muted-foreground">
-          <p className="font-semibold text-foreground">Developer Contact</p>
-          <p>Application: INDUS PDF · Developer: Nihar Ranjan Biswal</p>
-          <p>Support Email: niharranjanbiswal22@gmail.com</p>
+          <p className="font-semibold text-foreground">Developer &amp; Grievance Officer Contact</p>
+          <p>Application: INDUS PDF (com.niharinduspdf.app)</p>
+          <p>Developer: Nihar Ranjan Biswal</p>
+          <p>Developer Support Email: niharbiswal955@gmail.com</p>
+          <p>Grievance Officer: Nihar Ranjan Biswal</p>
+          <p>Grievance Officer Email: niharbiswal955@gmail.com</p>
+          <p>Support Contact Number: +91-9556637112</p>
         </section>
       </div>
     </ToolShell>

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   Mail,
@@ -88,12 +88,8 @@ function AuthPage() {
   const [wipeLocalOnDelete, setWipeLocalOnDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>({});
-  const [nativeApp, setNativeApp] = useState(false);
+  const [nativeApp] = useState(() => isNativeCapacitor());
   const missingKeys = getMissingFirebaseKeys();
-
-  useEffect(() => {
-    setNativeApp(isNativeCapacitor());
-  }, []);
 
   const switchMode = (next: "login" | "register" | "forgot") => {
     setMode(next);
@@ -185,8 +181,9 @@ function AuthPage() {
 
         <div className="mt-7 flex flex-col items-center text-center">
           <img
-            src="/app-icon.jpg"
+            src="/icon-192.png"
             alt="INDUS PDF"
+            decoding="async"
             className="h-16 w-16 rounded-2xl object-cover shadow-glow ring-1 ring-border"
           />
           <h1 className="mt-3 font-display text-2xl font-extrabold tracking-tight">
@@ -203,7 +200,9 @@ function AuthPage() {
               ? "Signed in to INDUS PDF · Your Documents. Your Control."
               : mode === "forgot"
                 ? "Enter your email and we will send a password reset link."
-                : "Sign in with Email or Google to manage your INDUS PDF profile."}
+                : nativeApp
+                  ? "Sign in or register with Email & Password to manage your INDUS PDF profile."
+                  : "Sign in with Email or Google to manage your INDUS PDF profile."}
           </p>
         </div>
 
@@ -533,7 +532,7 @@ function AuthPage() {
               )}
             </form>
 
-            {mode !== "forgot" && (
+            {mode !== "forgot" && !nativeApp && (
               <>
                 <div className="relative flex items-center py-1">
                   <div className="flex-1 border-t" />
@@ -552,15 +551,15 @@ function AuthPage() {
                   <GoogleIcon />
                   Continue with Google
                 </button>
-                {nativeApp && (
-                  <p className="text-center text-[11px] text-muted-foreground">
-                    Inside the standalone Android APK, sign in or register with Email &amp; Password
-                    above. Google OAuth in the APK requires native Android setup (
-                    <code>google-services.json</code> + SHA-1).
-                  </p>
-                )}
               </>
             )}
+
+            <Link
+              to="/"
+              className="flex w-full items-center justify-center rounded-2xl border bg-background py-2.5 text-xs font-semibold text-primary hover:bg-muted"
+            >
+              Continue without Sign In (Use Offline Tools)
+            </Link>
 
             <Msg {...msg} />
 

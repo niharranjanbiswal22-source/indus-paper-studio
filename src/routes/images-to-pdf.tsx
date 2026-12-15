@@ -184,6 +184,8 @@ function ImagesToPdfPage() {
                     <img
                       src={it.url}
                       alt={`Page ${idx + 1}`}
+                      loading="lazy"
+                      decoding="async"
                       style={{
                         transform: `rotate(${it.edits.rotation}deg) scaleX(${it.edits.flipH ? -1 : 1})`,
                         filter: filterCss,

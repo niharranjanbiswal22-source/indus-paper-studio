@@ -26,8 +26,7 @@ import {
   toggleFavorite,
   type Kind,
 } from "@/lib/file-store";
-import { fmtSize, shareBlobFile } from "@/lib/pdf-tools";
-import { exportBlobToDevice } from "@/lib/device-files";
+import { exportBlobToDevice, fmtSize, shareBlobFile } from "@/lib/device-files";
 import { isNativeCapacitor } from "@/lib/firebase";
 import { toast } from "sonner";
 

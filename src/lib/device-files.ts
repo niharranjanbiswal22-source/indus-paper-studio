@@ -166,3 +166,13 @@ export async function shareDeviceFile(blob: Blob, name: string): Promise<boolean
   }
   return false;
 }
+
+export async function shareBlobFile(blob: Blob, name: string): Promise<boolean> {
+  return shareDeviceFile(blob, name);
+}
+
+export const fmtSize = (n: number): string => {
+  if (n <= 0) return "0 KB";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(n / 1000))} KB`;
+};
