@@ -139,7 +139,8 @@ function AuthPage() {
     try {
       if (mode === "register") {
         await registerWithEmail(name, email, password);
-        toast.success("Account created! Verification email sent.");
+        toast.success("Account created and signed in!");
+        void nav({ to: "/" });
       } else {
         await signInWithEmail(email, password);
         toast.success("Signed in to INDUS PDF");
@@ -422,47 +423,68 @@ function AuthPage() {
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === "register" && (
-                <label className="block text-xs font-medium text-muted-foreground">
-                  Full Name
+                <div>
+                  <label htmlFor="auth-name" className="block text-xs font-medium text-muted-foreground">
+                    Full Name
+                  </label>
                   <div className="mt-1 flex items-center gap-2 rounded-2xl border bg-background px-3.5 py-2.5 focus-within:border-primary">
                     <User className="h-4 w-4 text-muted-foreground" />
                     <input
+                      id="auth-name"
                       type="text"
                       autoComplete="name"
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (msg.error) setMsg({});
+                      }}
                       placeholder="Nihar Ranjan Biswal"
                       className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-hidden"
                     />
                   </div>
-                </label>
+                </div>
               )}
 
-              <label className="block text-xs font-medium text-muted-foreground">
-                Email Address
+              <div>
+                <label htmlFor="auth-email" className="block text-xs font-medium text-muted-foreground">
+                  Email Address
+                </label>
                 <div className="mt-1 flex items-center gap-2 rounded-2xl border bg-background px-3.5 py-2.5 focus-within:border-primary">
                   <Mail className="h-4 w-4 text-muted-foreground" />
                   <input
+                    id="auth-email"
                     type="email"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (msg.error) setMsg({});
+                    }}
                     placeholder="you@example.com"
                     className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-hidden"
                   />
                 </div>
-              </label>
+              </div>
 
               {mode !== "forgot" && (
-                <label className="block text-xs font-medium text-muted-foreground">
-                  Password
+                <div>
+                  <label htmlFor="auth-password" className="block text-xs font-medium text-muted-foreground">
+                    Password
+                  </label>
                   <div className="mt-1 flex items-center gap-2 rounded-2xl border bg-background px-3.5 py-2.5 focus-within:border-primary">
                     <Lock className="h-4 w-4 text-muted-foreground" />
                     <input
+                      id="auth-password"
                       type={showPwd ? "text" : "password"}
                       autoComplete={mode === "register" ? "new-password" : "current-password"}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (msg.error) setMsg({});
+                      }}
                       placeholder="At least 6 characters"
                       className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-hidden"
                     />
@@ -475,24 +497,30 @@ function AuthPage() {
                       {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
-                </label>
+                </div>
               )}
 
               {mode === "register" && (
-                <label className="block text-xs font-medium text-muted-foreground">
-                  Confirm Password
+                <div>
+                  <label htmlFor="auth-confirm" className="block text-xs font-medium text-muted-foreground">
+                    Confirm Password
+                  </label>
                   <div className="mt-1 flex items-center gap-2 rounded-2xl border bg-background px-3.5 py-2.5 focus-within:border-primary">
                     <Lock className="h-4 w-4 text-muted-foreground" />
                     <input
+                      id="auth-confirm"
                       type={showPwd ? "text" : "password"}
                       autoComplete="new-password"
                       value={confirmPwd}
-                      onChange={(e) => setConfirmPwd(e.target.value)}
+                      onChange={(e) => {
+                        setConfirmPwd(e.target.value);
+                        if (msg.error) setMsg({});
+                      }}
                       placeholder="Re-enter password"
                       className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-hidden"
                     />
                   </div>
-                </label>
+                </div>
               )}
 
               {mode === "login" && (
@@ -506,6 +534,8 @@ function AuthPage() {
                   </button>
                 </div>
               )}
+
+              <Msg {...msg} />
 
               <button
                 type="submit"
@@ -560,8 +590,6 @@ function AuthPage() {
             >
               Continue without Sign In (Use Offline Tools)
             </Link>
-
-            <Msg {...msg} />
 
             <div className="flex items-start gap-2 rounded-2xl bg-muted/60 p-3 text-[11px] text-muted-foreground">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />

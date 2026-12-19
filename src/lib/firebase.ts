@@ -1,5 +1,11 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
-import { getAuth, type Auth } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  type Auth,
+} from "firebase/auth";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() ?? "",
@@ -40,7 +46,17 @@ export function getFirebaseAuth(): Auth | null {
     cachedApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   }
   if (!cachedAuth) {
-    cachedAuth = getAuth(cachedApp);
+    if (isNativeCapacitor()) {
+      try {
+        cachedAuth = initializeAuth(cachedApp, {
+          persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+        });
+      } catch {
+        cachedAuth = getAuth(cachedApp);
+      }
+    } else {
+      cachedAuth = getAuth(cachedApp);
+    }
   }
   return cachedAuth;
 }

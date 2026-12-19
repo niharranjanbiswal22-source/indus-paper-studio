@@ -109,7 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithEmail = async (email: string, password: string) => {
     const auth = requireAuth();
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      setUser(toAuthUser(cred.user));
     } catch (e) {
       throw new Error(friendlyAuthError(e));
     }
@@ -121,12 +122,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const cleanName = name.trim();
       if (cleanName) {
-        await updateProfile(cred.user, { displayName: cleanName });
+        await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
         const cur = loadSettings();
         saveSettings({ ...cur, userName: cleanName });
       }
-      await sendEmailVerification(cred.user).catch(() => {});
-      setUser(toAuthUser(cred.user));
+      void sendEmailVerification(cred.user).catch(() => {});
+      setUser({
+        ...toAuthUser(cred.user),
+        displayName: cleanName || cred.user.displayName,
+      });
     } catch (e) {
       throw new Error(friendlyAuthError(e));
     }
